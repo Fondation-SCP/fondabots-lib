@@ -242,10 +242,11 @@ impl<T: Object> Bot<T> {
     /// commande de publier des messages dans ces salons, indépendemment du salon dans lequel
     /// elles ont été lancées. Ils sont accessibles par [`Bot::get_absolute_chan`].
     ///
-    /// # Panics
-    /// Cette méthode essaye au maximum de renvoyer ses erreurs, mais panique en cas d’erreur
-    /// dans le chargement du fichier de sauvegarde en YAML pour éviter toute corruption ou
-    /// suppression accidentelle de données.
+    /// # Errors
+    /// Si le fichier de sauvegarde n’existe pas, une nouvelle base de données vide est créée.
+    /// En revanche, toute autre erreur de lecture ([`ErrType::IOError`]) ou de chargement du YAML
+    /// ([`ErrType::YamlParseError`]) est renvoyée, afin d’éviter toute corruption ou suppression
+    /// accidentelle de données.
     ///
     pub async fn setup(
         mut self,
@@ -257,8 +258,20 @@ impl<T: Object> Bot<T> {
         absolute_chans: HashMap<&'static str, u64>,
     ) -> Result<Client, ErrType> {
         println!("Lancement du bot.");
-        let data_str = fs::read_to_string(savefile_path);
-        let data = data_str.map_or(None, |s| YamlLoader::load_from_str(s.as_str()).ok());
+        /* Seule l’absence du fichier autorise la création d’une nouvelle base : toute autre erreur
+         * est renvoyée pour ne pas écraser une sauvegarde existante à la prochaine sauvegarde. */
+        let data = match fs::read_to_string(savefile_path) {
+            Ok(s) => YamlLoader::load_from_str(&s)
+                .map_err(|e| {
+                    ErrType::YamlParseError(format!(
+                        "Fichier de sauvegarde {savefile_path} illisible : {e}"
+                    ))
+                })?
+                .into_iter()
+                .next(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.into()),
+        };
         let mut last_update = 0;
 
         self.database = {
