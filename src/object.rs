@@ -65,6 +65,11 @@ use crate::{Bot, DataType, ErrType};
 /// * [`Object::get_message`] : renvoie un [`CreateMessage`].
 /// * [`Object::get_message_edit`] : renvoie un [`EditMessage`].
 /// * [`Object::get_reply`] : renvoie un [`CreateReply`].
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` n’implémente pas le trait `Object` de fondabots",
+    label = "`{Self}` doit implémenter `fondabots_lib::object::Object`",
+    note = "le type d’objet du bot doit implémenter `Object` (et donc `Send + Sync + 'static + PartialEq + Clone + Debug`)"
+)]
 pub trait Object: Send + Sync + 'static + PartialEq + Clone + Debug {
     /* TODO 2.0 */
     #[deprecated(since = "1.1.0", note = "Méthode inutile. Sera supprimée en 2.0.0")]
@@ -198,6 +203,11 @@ pub trait Object: Send + Sync + 'static + PartialEq + Clone + Debug {
 
 /// Ce trait permet d’utiliser les fonctions auxiliaires génériques de [`crate::generic_commands`] sur des
 /// propriétés spécifiques à une implémentation de [`Object`] (comme des énumérations par exemple).
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` n’implémente pas `Field<{T}>`",
+    label = "`{Self}` doit implémenter `fondabots_lib::object::Field<{T}>`",
+    note = "un `Field` doit aussi implémenter `Eq + ChoiceParameter + Display + Clone + Sync + ArgumentConvert + Send + FromStr`"
+)]
 pub trait Field<T: Object>:
     Eq + ChoiceParameter + Display + Clone + Sync + ArgumentConvert + Send + FromStr
 {

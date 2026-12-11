@@ -490,8 +490,8 @@ impl<T: Object> Bot<T> {
         ctx: &SerenityContext,
         interaction: &mut ComponentInteraction,
     ) -> serenity::all::Result<()> {
-        if let (Some(&position), Some(pages)) =
-            (self.mmpositions.get(&id), self.multimessages.get(&id))
+        if let Some(&position) = self.mmpositions.get(&id)
+            && let Some(pages) = self.multimessages.get(&id)
         {
             /* Bornée : un clic peut arriver avant la désactivation du bouton côté Discord. */
             let new_pos = if suivant {

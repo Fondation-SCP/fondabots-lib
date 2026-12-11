@@ -4,8 +4,7 @@
 
 use crate::{Bot, DataType, ErrType, Object};
 use chrono::{DateTime, NaiveDate, Utc};
-use poise::futures_util::FutureExt;
-use poise::{BoxFuture, Command, Context, CreateReply, serenity_prelude as serenity};
+use poise::{Command, Context, CreateReply, serenity_prelude as serenity};
 use serenity::all::{
     ChannelId, CreateEmbed, CreateEmbedFooter, GuildChannel, RoleId, Timestamp, User, UserId,
 };
@@ -269,31 +268,30 @@ pub fn create_paged_list<T, F: FnMut(&T) -> String>(
     })
 }
 
-/// Récupère tous les messages d’un salon Discord depuis le messae indiqué (ou sa création si [`None`]).
+/// Récupère tous les messages d’un salon Discord depuis le message indiqué (ou sa création si [`None`]).
 /// Attention : cette commande
-/// peut prendre un certain temps à s’exécuter. Fonction récursive asynchrone renvoyant `BoxFuture`.
-pub fn get_channel_messages<'a>(
-    chan: &'a GuildChannel,
-    ctx: &'a SerenityContext,
-    before: Option<&'a MessageId>,
-) -> BoxFuture<'a, Result<Vec<Message>, ErrType>> {
-    async move {
+/// peut prendre un certain temps à s’exécuter.
+pub async fn get_channel_messages(
+    chan: &GuildChannel,
+    ctx: &SerenityContext,
+    before: Option<&MessageId>,
+) -> Result<Vec<Message>, ErrType> {
+    let mut pages = Vec::new();
+    let mut before = before.copied();
+    loop {
         let mut get_messages = GetMessages::new().limit(100);
         if let Some(before) = before {
             get_messages = get_messages.before(before);
         }
-        let current_messages = chan.messages(ctx, get_messages).await?;
-        Ok([
-            if let Some(last_message) = current_messages.last() {
-                get_channel_messages(chan, ctx, Some(&last_message.id)).await?
-            } else {
-                vec![]
-            },
-            current_messages,
-        ]
-        .concat())
+        let page = chan.messages(ctx, get_messages).await?;
+        match page.last() {
+            Some(last_message) => before = Some(last_message.id),
+            None => break,
+        }
+        pages.push(page);
     }
-    .boxed()
+    /* Pages de la plus ancienne à la plus récente, comme l’ancienne version récursive. */
+    Ok(pages.into_iter().rev().flatten().collect())
 }
 
 pub async fn check_for_role<T: Object>(

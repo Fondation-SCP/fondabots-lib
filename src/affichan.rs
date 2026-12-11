@@ -8,7 +8,6 @@ use serenity::all::{ChannelId, MessageId, UserId};
 use serenity::all::{Context as SerenityContext, Context};
 use serenity::futures::future::{join_all, try_join_all};
 use std::collections::HashMap;
-use std::mem::take;
 use std::sync::Arc;
 use tools::PreloadedChannel;
 use yaml_rust2::{Yaml, yaml};
@@ -235,18 +234,18 @@ impl<T: Object> Affichan<T> {
         /* Met à jour les objets déjà présents dans la base de données */
         let edit_fails = self.edit_messages_if_modified(database, ctx).await;
 
-        let mut deleted_elements = Vec::new();
-
-        self.messages.retain(|object_id, message| {
-            let keep = /* on garde si */
+        let test = &self.test;
+        let deleted_elements: Vec<Message> = self
+            .messages
+            .extract_if(|object_id, _| {
+                let keep = /* on garde si */
                     database.contains_key(object_id) && /* dans la bdd */
-                    (self.test)(database.get(object_id)) && /* true au test */
+                    test(database.get(object_id)) && /* true au test */
                     !edit_fails.contains(object_id);
-            if !keep {
-                deleted_elements.push(take(message));
-            }
-            keep
-        });
+                !keep
+            })
+            .map(|(_, message)| message)
+            .collect();
 
         let ctx_arc_deletions = Arc::new(ctx.clone());
         let ctx_arc_messages = ctx_arc_deletions.clone();
