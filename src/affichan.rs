@@ -25,7 +25,7 @@ use crate::{errors, tools};
 /// message peut avoir un certain nombre de boutons ayant des actions définies par l’utilisateur
 /// de la librairie (implémentation de [`Object`]).
 ///
-/// Les différents Affichans sont crées à la création du bot (voir [`Bot::new`]) et sont ensuite
+/// Les différents Affichans sont crées à la création du bot (voir [`Bot::setup`]) et sont ensuite
 /// stockés dans un champ du [`Bot`] et ne sont pas accessibles directement. Il est cependant possible
 /// de forcer la mise à jour des affichans par l’appel à [`Bot::update_affichans`] qui appelle
 /// la fonction [`Affichan::update`] pour chaque Affichan donné au chargement du bot.
@@ -193,7 +193,7 @@ impl<T: Object> Affichan<T> {
 
     /// Initiatise l’Affichan en chargeant ses données à partir d’une sauvegarde ou des messages
     /// déjà présents dans le salon Discord si celle-ci n’existe pas. Cet appel n’est nécessaire
-    /// qu’une seule fois et est fait automatiquement dans le setup (défini dans [`Bot::new`]) pour
+    /// qu’une seule fois et est fait automatiquement dans le setup (défini dans [`Bot::setup`]) pour
     /// tous les Affichan déclarés.
     ///
     /// Appelle [`Affichan::update`] après le chargement des messages.
