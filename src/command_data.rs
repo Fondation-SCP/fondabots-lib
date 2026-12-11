@@ -47,6 +47,7 @@ impl CommandData {
     /// Raccourci pour créer un [`CommandData`] ne divergeant que par le niveau de [`Permission`]
     /// de la commande.
     #[must_use]
+    #[allow(clippy::needless_update)]
     pub fn perms(permission: Permission) -> CommandData {
         CommandData {
             permission,

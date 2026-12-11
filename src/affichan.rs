@@ -54,7 +54,7 @@ impl<T: Object> Affichan<T> {
     }
 
     /* Charge le salon préchargé en tant qu’objet de l’API Discord */
-    async fn _load(&mut self, ctx: &SerenityContext) -> Result<(), ErrType> {
+    async fn load_chan(&mut self, ctx: &SerenityContext) -> Result<(), ErrType> {
         self.chan = PreloadedChannel::Loaded(self.chan.load(ctx).await?);
         Ok(())
     }
@@ -71,11 +71,11 @@ impl<T: Object> Affichan<T> {
                     let mut out = yaml::Hash::new();
                     out.insert(
                         Yaml::String("id".to_string()),
-                        Yaml::Integer(object_id as i64),
+                        Yaml::Integer(object_id.cast_signed()),
                     );
                     out.insert(
                         Yaml::String("message_id".to_string()),
-                        Yaml::Integer(message.id.get() as i64),
+                        Yaml::Integer(message.id.get().cast_signed()),
                     );
                     Yaml::Hash(out)
                 })
@@ -84,7 +84,7 @@ impl<T: Object> Affichan<T> {
     }
 
     /* Charge une sauvegarde d’Affichan. Fonction utilisée dans init. */
-    async fn _load_from_save(
+    async fn load_from_save(
         &self,
         saved_data: &Yaml,
         ctx: &SerenityContext,
@@ -106,7 +106,7 @@ impl<T: Object> Affichan<T> {
             async move {
                 match (object_id, message_id) {
                     (Some(object_id), Some(message_id)) => {
-                        let message_id = message_id as u64;
+                        let message_id = message_id.cast_unsigned();
                         println!("Récupération du message {message_id}…");
                         chan.message(ctx, MessageId::new(message_id))
                             .await
@@ -117,7 +117,7 @@ impl<T: Object> Affichan<T> {
                                     );
                                     Ok(None)
                                 },
-                                |message| Ok(Some((object_id as u64, message))),
+                                |message| Ok(Some((object_id.cast_unsigned(), message))),
                             )
                     }
                     _ => Err(ErrType::YamlParseError(
@@ -138,7 +138,7 @@ impl<T: Object> Affichan<T> {
     }
 
     /* Retrouve les objets de l’Affichan d’après les messages déjà présents dans le salon Discord. Fonction utilisée dans init. */
-    async fn _load_from_messages(
+    async fn load_from_messages(
         &self,
         database: &HashMap<u64, T>,
         self_id: &UserId,
@@ -204,12 +204,12 @@ impl<T: Object> Affichan<T> {
         saved_data: Option<&Yaml>,
         ctx: &SerenityContext,
     ) -> Result<(), ErrType> {
-        self._load(ctx).await?;
+        self.load_chan(ctx).await?;
 
         self.messages = match saved_data {
-            Some(saved_data) => self._load_from_save(saved_data, ctx).await,
+            Some(saved_data) => self.load_from_save(saved_data, ctx).await,
             None => {
-                self._load_from_messages(
+                self.load_from_messages(
                     database,
                     self_id,
                     tools::get_channel_messages(self.chan.get()?, ctx, None).await?,
@@ -233,7 +233,7 @@ impl<T: Object> Affichan<T> {
         ctx: &SerenityContext,
     ) -> Result<(), ErrType> {
         /* Met à jour les objets déjà présents dans la base de données */
-        let edit_fails = self._edit_messages_if_modified(database, ctx).await;
+        let edit_fails = self.edit_messages_if_modified(database, ctx).await;
 
         let mut deleted_elements = Vec::new();
 
@@ -260,11 +260,11 @@ impl<T: Object> Affichan<T> {
             .collect::<Vec<_>>(),
         );
 
-        let self_chan = &self.chan;
+        let self_chan = self.chan.get()?;
         let self_test = &self.test;
 
         let futures_messages =
-            tools::sort_by_date(self._get_new_valid_objects_from_db(database, self_test))
+            tools::sort_by_date(self.get_new_valid_objects_from_db(database, self_test))
                 .into_iter()
                 .rev()
                 .map(|(&object_id, object)| (object_id, object.get_message()))
@@ -273,7 +273,7 @@ impl<T: Object> Affichan<T> {
                 .map(|(object_id, create_message)| {
                     /* Comme ça les blocs async ne capturent aucune référence */
                     let ctx = ctx_arc_messages.clone();
-                    let chan = self_chan.get().unwrap().clone();
+                    let chan = self_chan.clone();
                     async move {
                         Ok::<_, ErrType>((object_id, chan.send_message(ctx, create_message).await?))
                     }
@@ -290,7 +290,7 @@ impl<T: Object> Affichan<T> {
 
     /* Renvoie tous les objets de la bdd qui ne sont pas déjà présents dans l’Affichan et
      * qui passent la fonction test. */
-    fn _get_new_valid_objects_from_db<'a>(
+    fn get_new_valid_objects_from_db<'a>(
         &self,
         database: &'a HashMap<u64, T>,
         test: &Box<dyn Fn(Option<&T>) -> bool + Sync + Send + 'static>,
@@ -305,7 +305,7 @@ impl<T: Object> Affichan<T> {
      * dont la modification a échoué (message inexistant le plus souvent).
      * Fonction utilisée dans update.
      */
-    async fn _edit_messages_if_modified(
+    async fn edit_messages_if_modified(
         &mut self,
         database: &HashMap<u64, T>,
         ctx: &Context,
@@ -423,7 +423,7 @@ impl<T: Object> Affichan<T> {
     /// Met à jour tous les messages de l’affichan, que l’objet qu’ils référencent ait été modifié
     /// ou non. S’arrête à la première erreur et la renvoie.
     ///
-    /// Cette fonction a un rôle différent de la fonction privée `Affichan::_edit_messages_if_modified` qui
+    /// Cette fonction a un rôle différent de la fonction privée `Affichan::edit_messages_if_modified` qui
     /// ne modifie que les objet ayant le drapeau `modified` activé, qui passe les erreurs et renvoie
     /// les identifiants des objets dont la modification a échoué.
     pub async fn edit_all_messages(

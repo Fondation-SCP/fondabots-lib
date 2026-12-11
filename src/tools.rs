@@ -169,14 +169,11 @@ pub async fn get_object<T: Object>(
 /// Lit un [`Timestamp`] au format `%d/%m/%Y` depuis une chaîne de caractères. Renvoie [`None`]
 /// si le format de la chaîne de caractères est incorrect.
 #[must_use]
-pub fn parse_date(date: String) -> Option<Timestamp> {
-    Some(Timestamp::from(DateTime::<Utc>::from_naive_utc_and_offset(
-        NaiveDate::parse_from_str(date.as_str(), "%d/%m/%Y")
-            .ok()
-            .and_then(|d| d.and_hms_opt(0, 0, 0))
-            .unwrap(),
-        Utc,
-    )))
+pub fn parse_date(date: &str) -> Option<Timestamp> {
+    NaiveDate::parse_from_str(date, "%d/%m/%Y")
+        .ok()
+        .and_then(|d| d.and_hms_opt(0, 0, 0))
+        .map(|d| Timestamp::from(DateTime::<Utc>::from_naive_utc_and_offset(d, Utc)))
 }
 
 /// Fonction auxiliaire pour la création d’une commande alias d’une autre commande. Pour l’utiliser,
@@ -200,7 +197,7 @@ pub fn alias<T: Object>(
 /// de 2 000 caractères des embeds, sans quoi il y aura une erreur à l’envoi ; cette
 /// fonction ne le vérifie pas.
 #[must_use]
-pub fn get_multimessages(pages: Vec<String>, template: CreateEmbed) -> Vec<CreateEmbed> {
+pub fn get_multimessages(pages: Vec<String>, template: &CreateEmbed) -> Vec<CreateEmbed> {
     let total = pages.len();
     pages
         .into_iter()
@@ -215,7 +212,7 @@ pub fn get_multimessages(pages: Vec<String>, template: CreateEmbed) -> Vec<Creat
 }
 
 /* Fonction de fusion du tri fusion */
-fn _sort_merge<'a, T: Object>(
+fn sort_merge<'a, T: Object>(
     mut a: Vec<(&'a u64, &'a T)>,
     mut b: Vec<(&'a u64, &'a T)>,
 ) -> Vec<(&'a u64, &'a T)> {
@@ -246,7 +243,7 @@ pub fn sort_by_date<'a, T: Object>(v: Vec<(&'a u64, &'a T)>) -> Vec<(&'a u64, &'
     if v.len() <= 1 {
         v
     } else {
-        _sort_merge(
+        sort_merge(
             sort_by_date(v[..v.len() / 2].to_vec()),
             sort_by_date(v[v.len() / 2..].to_vec()),
         )
@@ -264,17 +261,11 @@ pub fn create_paged_list<T, F: FnMut(&T) -> String>(
     objects.pop().map_or_else(Vec::new, |obj| {
         let obj_str = string_func(&obj);
         let mut rec = create_paged_list(objects, string_func, char_limit);
-        if rec.is_empty() {
-            vec![obj_str]
-        } else {
-            if rec.last().unwrap().len() + obj_str.len() > char_limit {
-                rec.push(obj_str);
-            } else {
-                let last_str = rec.pop().unwrap();
-                rec.push(last_str + obj_str.as_str());
-            }
-            rec
+        match rec.last_mut() {
+            Some(last) if last.len() + obj_str.len() <= char_limit => last.push_str(&obj_str),
+            _ => rec.push(obj_str),
         }
+        rec
     })
 }
 

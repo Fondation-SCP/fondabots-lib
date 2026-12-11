@@ -13,12 +13,16 @@ use poise::{CreateReply, serenity_prelude as serenity};
 use serenity::all::CreateAttachment;
 use serenity::all::{CreateEmbed, CreateEmbedAuthor, Timestamp};
 use serenity::futures::future::try_join_all;
+use std::collections::HashSet;
+
+/// Couleur des embeds signalant une erreur ou l’absence de résultat (rouge).
+pub(crate) const COULEUR_ERREUR: u32 = 0xF4_2A_40;
 
 /// Renvoie l’embed « Aucun résultat » en indiquant la recherche de l’utilisateur.
 pub fn aucun_resultat(recherche: &str) -> CreateEmbed {
     CreateEmbed::new()
         .title("Aucun résultat.")
-        .color(16001600)
+        .color(COULEUR_ERREUR)
         .author(CreateEmbedAuthor::new(format!("Recherche : {recherche}")))
         .timestamp(Timestamp::now())
 }
@@ -55,7 +59,7 @@ pub async fn rechercher<T: Object>(
             &ctx,
             tools::get_multimessages(
                 messages,
-                CreateEmbed::new()
+                &CreateEmbed::new()
                     .title("Résultats de la recherche")
                     .author(CreateEmbedAuthor::new(format!("Recherche : {critere}")))
                     .timestamp(Timestamp::now())
@@ -193,7 +197,7 @@ pub async fn doublons<T: Object>(ctx: Context<'_, DataType<T>, ErrType>) -> Resu
     ctx.send(CreateReply::default().content(if nb_deleted == 0 {
         "Aucun doublon trouvé.".to_string()
     } else {
-        let pluriel = if nb_deleted == 1 { "s" } else { "" };
+        let pluriel = if nb_deleted > 1 { "s" } else { "" };
         format!("{nb_deleted} doublon{pluriel} supprimé{pluriel}.")
     }))
     .await?;

@@ -14,15 +14,16 @@ use std::collections::{HashMap, HashSet};
 use poise::{Context, CreateReply, serenity_prelude as serenity};
 use serenity::all::{CreateEmbed, CreateEmbedAuthor, Timestamp};
 
+use crate::commands::COULEUR_ERREUR;
 use crate::object::Field;
 use crate::object::Object;
 use crate::tools::get_object;
 use crate::{DataType, ErrType, tools};
 
 /* Fonction auxiliaire renvoyant tous les objets ayant le champ demandé à la valeur demandée */
-fn _lister_one<'a, T: Object, E: Field<T>>(
+fn lister_one<'a, T: Object, E: Field<T>>(
     database: &'a HashMap<u64, T>,
-    field: &Option<E>,
+    field: Option<&E>,
 ) -> HashSet<&'a u64> {
     tools::sort_by_date(
         database
@@ -54,10 +55,11 @@ pub async fn lister_two<T: Object, E1: Field<T>, E2: Field<T>>(
     let database = &bot.database;
 
     let messages = tools::create_paged_list(
-        _lister_one(database, &field1)
-            .intersection(&_lister_one(database, &field2))
+        lister_one(database, field1.as_ref())
+            .intersection(&lister_one(database, field2.as_ref()))
+            .filter_map(|id| database.get(id))
             .collect(),
-        |object| database.get(object).unwrap().get_list_entry(),
+        |object| object.get_list_entry(),
         1000,
     );
 
@@ -66,7 +68,7 @@ pub async fn lister_two<T: Object, E1: Field<T>, E2: Field<T>>(
             CreateReply::default().embed(
                 CreateEmbed::new()
                     .title("Aucun résultat.")
-                    .color(16001600)
+                    .color(COULEUR_ERREUR)
                     .author(CreateEmbedAuthor::new(format!(
                         "Recherche : {} – {}",
                         field1.map_or_else(|| "Tous".to_string(), |s| s.to_string()),
@@ -81,7 +83,7 @@ pub async fn lister_two<T: Object, E1: Field<T>, E2: Field<T>>(
             &ctx,
             tools::get_multimessages(
                 messages,
-                CreateEmbed::new()
+                &CreateEmbed::new()
                     .author(CreateEmbedAuthor::new(format!(
                         "Recherche : {} – {}",
                         field1.map_or_else(|| "Tous".to_string(), |s| s.to_string()),
@@ -107,7 +109,11 @@ pub async fn change_field<T: Object, F: Field<T>>(
     let bot = &mut ctx.data().lock().await;
     if let Some(object_id) = get_object(&ctx, bot, &critere).await? {
         bot.archive(vec![object_id]);
-        let object = bot.database.get(&object_id).unwrap();
+        let object = bot.database.get(&object_id).ok_or_else(|| {
+            ErrType::ObjectNotFound(format!(
+                "Objet {object_id} non trouvé dans la base de données"
+            ))
+        })?;
         ctx.say(format!(
             "{} de « {} » changé pour « {field} »",
             F::field_name(),
@@ -126,7 +132,11 @@ pub async fn change_field<T: Object, F: Field<T>>(
             ),
         )
         .await?;
-        let object = bot.database.get_mut(&object_id).unwrap();
+        let object = bot.database.get_mut(&object_id).ok_or_else(|| {
+            ErrType::ObjectNotFound(format!(
+                "Objet {object_id} non trouvé dans la base de données"
+            ))
+        })?;
         F::set_for(object, &field);
         object.set_modified(true);
     }

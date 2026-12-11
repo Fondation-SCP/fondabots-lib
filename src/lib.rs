@@ -28,8 +28,9 @@ use poise::{BoxFuture, serenity_prelude as serenity};
 use std::collections::VecDeque;
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Utc};
 use poise::Context;
@@ -181,7 +182,7 @@ impl<T: Object> Default for Bot<T> {
 
 impl<T: Object> Bot<T> {
     /* Loads the database. One use in Bot::setup */
-    fn _load_database(data: &Yaml) -> Result<HashMap<u64, T>, ErrType> {
+    fn load_database(data: &Yaml) -> Result<HashMap<u64, T>, ErrType> {
         println!("Chargement des données.");
 
         Ok(data["entries"]
@@ -276,9 +277,8 @@ impl<T: Object> Bot<T> {
 
         self.database = {
             if let Some(data) = &data {
-                let data = &data[0];
                 last_update = data["last_rss_update"].as_i64().unwrap_or(0);
-                Self::_load_database(data)?
+                Self::load_database(data)?
             } else {
                 println!("Pas de base de donnée trouvée : création d’une nouvelle.");
                 HashMap::new()
@@ -363,13 +363,12 @@ impl<T: Object> Bot<T> {
                     self.self_id = Some(ready.user.id);
                     println!("Chargement des salons d’affichage.");
                     ctx.set_activity(Some(ActivityData::custom("Chargement des salons…")));
-                    let affichans_data = data.as_ref().map(|data| &data[0]["affichans"]);
+                    let affichans_sauvegardes =
+                        data.as_ref().and_then(|data| data["affichans"].as_hash());
 
                     try_join_all(self.affichans.iter_mut().map(|affichan| {
-                        let affichan_data = affichans_data.and_then(|affichans_data| {
-                            affichans_data.as_hash().and_then(|affichans_data| {
-                                affichans_data.get(&Yaml::Integer(affichan.get_chan_id() as i64))
-                            })
+                        let affichan_data = affichans_sauvegardes.and_then(|h| {
+                            h.get(&Yaml::Integer(affichan.get_chan_id().cast_signed()))
                         });
                         affichan.init(
                             &self.database,
@@ -456,6 +455,7 @@ impl<T: Object> Bot<T> {
     ///
     /// Si cette fonction renvoie Ok(false) ou Err(_), l'évènement ne sera pas traité par la
     /// librairie Fondabots.
+    #[must_use]
     pub fn event_handler(mut self, f: EventHandler<T>) -> Self {
         self.event_handler = f;
         self
@@ -483,22 +483,31 @@ impl<T: Object> Bot<T> {
     }
 
     /* Affiche la page suivante ou précédente d’un multimessage après appui sur un bouton, utilisé dans handle_interaction */
-    async fn _multimessage_bouton(
+    async fn multimessage_bouton(
         &mut self,
         id: String,
-        next: i32,
+        suivant: bool,
         ctx: &SerenityContext,
         interaction: &mut ComponentInteraction,
     ) -> serenity::all::Result<()> {
-        if let Some(&position) = self.mmpositions.get(&id) {
-            let new_pos: usize = ((position as i32) + next) as usize;
+        if let (Some(&position), Some(pages)) =
+            (self.mmpositions.get(&id), self.multimessages.get(&id))
+        {
+            /* Bornée : un clic peut arriver avant la désactivation du bouton côté Discord. */
+            let new_pos = if suivant {
+                (position + 1).min(pages.len() - 1)
+            } else {
+                position.saturating_sub(1)
+            };
+            let embed = pages[new_pos].clone();
+            let derniere = new_pos == pages.len() - 1;
             self.mmpositions.insert(id.clone(), new_pos);
             interaction
                 .create_response(
                     ctx,
                     CreateInteractionResponse::UpdateMessage(
                         CreateInteractionResponseMessage::new()
-                            .embed(self.multimessages.get(&id).unwrap()[new_pos].clone())
+                            .embed(embed)
                             .button(
                                 CreateButton::new(id.clone() + "-p")
                                     .label("Précédent")
@@ -508,9 +517,7 @@ impl<T: Object> Bot<T> {
                             .button(
                                 CreateButton::new(id.clone() + "-n")
                                     .label("Suivant")
-                                    .disabled(
-                                        new_pos == self.multimessages.get(&id).unwrap().len() - 1,
-                                    )
+                                    .disabled(derniere)
                                     .style(ButtonStyle::Secondary),
                             ),
                     ),
@@ -561,18 +568,13 @@ impl<T: Object> Bot<T> {
                     interaction.message.id.get(),
                 ))?
                 .to_string();
-            let next: i32 = if interaction.data.custom_id.split('-').next_back().ok_or(
+            let suivant = interaction.data.custom_id.split('-').next_back().ok_or(
                 ErrType::InteractionIDError(
                     interaction.data.custom_id.clone(),
                     interaction.message.id.get(),
                 ),
-            )? == "n"
-            {
-                1
-            } else {
-                -1
-            };
-            self._multimessage_bouton(id, next, ctx, interaction)
+            )? == "n";
+            self.multimessage_bouton(id, suivant, ctx, interaction)
                 .await?;
         } else if let Err(e) = T::buttons(ctx, interaction, self).await {
             match e {
@@ -622,15 +624,17 @@ impl<T: Object> Bot<T> {
     /// cinq fois d’affilée cette méthode.
     pub fn annuler(&mut self) -> bool {
         if let Some(edit) = self.history.pop_front() {
-            edit.iter().for_each(|(id, ecrit)| match ecrit {
-                Some(e) => {
-                    self.database.insert(*id, e.clone());
-                    self.database.get_mut(id).unwrap().set_modified(true);
+            for (id, ecrit) in edit {
+                match ecrit {
+                    Some(mut e) => {
+                        e.set_modified(true);
+                        self.database.insert(id, e);
+                    }
+                    None => {
+                        self.database.remove(&id);
+                    }
                 }
-                None => {
-                    self.database.remove(id);
-                }
-            });
+            }
             self.update_affichans = true;
             true
         } else {
@@ -650,7 +654,7 @@ impl<T: Object> Bot<T> {
             .iter()
             .map(|affichan| {
                 (
-                    Yaml::Integer(affichan.get_chan_id() as i64),
+                    Yaml::Integer(affichan.get_chan_id().cast_signed()),
                     affichan.save(),
                 )
             })
@@ -703,24 +707,21 @@ impl<T: Object> Bot<T> {
     ) -> Result<(), ErrType> {
         let id = "mm".to_string()
             + SystemTime::now()
-                .elapsed()?
+                .duration_since(UNIX_EPOCH)?
                 .as_millis()
                 .to_string()
                 .as_str();
+        let first = embeds
+            .first()
+            .ok_or(ErrType::EmptyContainer(
+                "send_embed appelé avec aucun embed.".to_string(),
+            ))?
+            .clone();
         if embeds.len() > 1 {
             self.multimessages.insert(id.clone(), embeds);
             self.mmpositions.insert(id.clone(), 0);
-            ctx.send(
-                CreateReply::default()
-                    .embed(
-                        self.multimessages
-                            .get(&id)
-                            .unwrap()
-                            .first()
-                            .unwrap()
-                            .clone(),
-                    )
-                    .components(vec![CreateActionRow::Buttons(vec![
+            ctx.send(CreateReply::default().embed(first).components(vec![
+                CreateActionRow::Buttons(vec![
                         CreateButton::new(id.clone() + "-p")
                             .label("Précédent")
                             .disabled(true)
@@ -728,21 +729,11 @@ impl<T: Object> Bot<T> {
                         CreateButton::new(id.clone() + "-n")
                             .label("Suivant")
                             .style(ButtonStyle::Secondary),
-                    ])]),
-            )
+                    ]),
+            ]))
             .await?;
         } else {
-            ctx.send(
-                CreateReply::default().embed(
-                    embeds
-                        .first()
-                        .ok_or(ErrType::EmptyContainer(
-                            "send_embed appelé avec aucun embed.".to_string(),
-                        ))?
-                        .clone(),
-                ),
-            )
-            .await?;
+            ctx.send(CreateReply::default().embed(first)).await?;
         }
         Ok(())
     }
@@ -776,15 +767,5 @@ impl<T: Object> Bot<T> {
         )
         .await?;
         Ok(())
-    }
-
-    /// Copie un template d’embed en y ajoutant le numéro et le contenu des pages.
-    #[deprecated(
-        since = "1.1.0",
-        note = "Déplacé à fondabots_lib::tools::get_multimessages"
-    )]
-    #[must_use]
-    pub fn get_multimessages(pages: Vec<String>, template: CreateEmbed) -> Vec<CreateEmbed> {
-        tools::get_multimessages(pages, template)
     }
 }

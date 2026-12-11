@@ -205,7 +205,7 @@ pub trait Field<T: Object>:
     ///
     /// Permet également de définir le comportement "par défaut" dans le cas où la propriété donnée
     /// est [`None`]. Est utilisée dans les fonctions auxiliaires génériques de recherche.
-    fn comply_with(obj: &T, field: &Option<Self>) -> bool;
+    fn comply_with(obj: &T, field: Option<&Self>) -> bool;
 
     /// Change la propriété du type [`Field`] de l’objet par celle donnée en paramètre.
     fn set_for(obj: &mut T, field: &Self);
