@@ -30,9 +30,9 @@ use crate::{Bot, DataType, ErrType};
 /// qui devraient être communes à tous les objets :
 /// * Un nom (requis par [`Object::get_name`] et [`Object::set_name`])
 /// * Un drapeau de modification pour permettre la mise à jour de l’objet dans les salons
-/// d’affichage ([`crate::affichan::Affichan`]) (requis par [`Object::is_modified`] et [`Object::set_modified`])
+///   d’affichage ([`crate::affichan::Affichan`]) (requis par [`Object::is_modified`] et [`Object::set_modified`])
 /// * Un identifiant `u64` (requis par [`Object::get_id`]), utilisé pour le stockage dans la base
-/// de données.
+///   de données.
 /// * Une date (requis par [`Object::get_date`] et [`Object::set_date`]).
 ///
 /// Dans le cas où il serait souhaité de ne pas avoir l’une de ces propriétés, il est toujours
@@ -44,7 +44,7 @@ use crate::{Bot, DataType, ErrType};
 ///
 /// Les structures [`Object`] doivent également partager un certain nombre de caractéristiques communes :
 /// * Pouvoir être converties depuis et vers un format YAML (requis par [`Object::from_yaml`] et
-/// [`Object::serialize`])
+///   [`Object::serialize`])
 /// * Être compatible avec l’affichage dans un salon d’affichage :
 ///   * Par un message individuel contenant un embed : [`Object::get_embed`]
 ///   * Par la modification avec des boutons personnalisés : [`Object::get_buttons`]

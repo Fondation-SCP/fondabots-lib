@@ -69,16 +69,8 @@ pub async fn lister_two<T: Object, E1: Field<T>, E2: Field<T>>(
                     .color(16001600)
                     .author(CreateEmbedAuthor::new(format!(
                         "Recherche : {} – {}",
-                        if let Some(s) = field1 {
-                            s.to_string()
-                        } else {
-                            "Tous".to_string()
-                        },
-                        if let Some(t) = field2 {
-                            t.to_string()
-                        } else {
-                            "Tous".to_string()
-                        }
+                        field1.map_or_else(|| "Tous".to_string(), |s| s.to_string()),
+                        field2.map_or_else(|| "Tous".to_string(), |t| t.to_string())
                     )))
                     .timestamp(Timestamp::now()),
             ),
@@ -92,16 +84,8 @@ pub async fn lister_two<T: Object, E1: Field<T>, E2: Field<T>>(
                 CreateEmbed::new()
                     .author(CreateEmbedAuthor::new(format!(
                         "Recherche : {} – {}",
-                        if let Some(s) = field1 {
-                            s.to_string()
-                        } else {
-                            "Tous".to_string()
-                        },
-                        if let Some(t) = field2 {
-                            t.to_string()
-                        } else {
-                            "Tous".to_string()
-                        }
+                        field1.map_or_else(|| "Tous".to_string(), |s| s.to_string()),
+                        field2.map_or_else(|| "Tous".to_string(), |t| t.to_string())
                     )))
                     .title("Résultats de la recherche")
                     .timestamp(Timestamp::now())

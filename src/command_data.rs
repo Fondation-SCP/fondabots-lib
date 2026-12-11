@@ -1,9 +1,8 @@
+//! Ce module définit le type utilisé pour [`poise::structs::Command::custom_data`]. Actuellement,
+//! il n'est utilisé que pour [`Permission`], mais il pourrait avoir d'autres usages à l'avenir.
 use crate::{DataType, ErrType, Object};
 use poise::futures_util::FutureExt;
 use poise::{BoxFuture, Context};
-
-///! Ce module définit le type utilisé pour [`poise::structs::Command::custom_data`]. Actuellement,
-///! il n'est utilisé que pour [`Permission`], mais il pourrait avoir d'autres usages à l'avenir.
 
 /// Définit le type d'une fonction permettant de vérifier qu'un utilisateur a bien le droit
 /// d'utiliser une commande.

@@ -11,14 +11,14 @@
 //! Pour utiliser cette bibliothèque, il faut :
 //! * Définir une structure d’objet implémentant [`Object`]
 //! * Définir des caractéristiques qui seront des champs de la structure définie plus haut,
-//! implémentant [`object::Field`]
+//!   implémentant [`object::Field`]
 //! * Définir éventuellement des commandes supplémentaires dont la liste est à donner au bot.
 //!
 //! ### Exemples
 //! Deux exemples principaux d’implémentation de la bibliothèque sont disponibles :
 //! * [Critibot](https://github.com/Fondation-SCP/critibot) – Le bot Discord qui sert à organiser les critiques
 //! * [Staffbot](https://github.com/Fondation-SCP/staffbot) – Le bot Discord qui sert à organiser
-//! les fils du [site staff](https://commandementO5.wikidot.com/).
+//!   les fils du [site staff](https://commandementO5.wikidot.com/).
 //!
 
 //#![deny(missing_docs)]
@@ -207,7 +207,7 @@ impl<T: Object> Bot<T> {
     /// Créé un bot avec les valeurs par défaut, puis appelle appelle automatiquement [`Bot::setup`].
     ///
     /// Cette fonction est un raccourci pour la création du bot sans définir de paramètres optionnels.
-    pub async fn new(
+    pub async fn try_new(
         token: String,
         intents: GatewayIntents,
         savefile_path: &str,
@@ -382,13 +382,13 @@ impl<T: Object> Bot<T> {
 
                     println!("Chargement du salon des logs, s'il existe.");
                     if let Some(log) = self.log {
-                        self.log = match log.load(ctx).await.ok() {
-                            Some(chan) => Some(PreloadedChannel::Loaded(chan)),
-                            None => {
+                        self.log = log.load(ctx).await.ok().map_or_else(
+                            || {
                                 eprintln!("Erreur de chargement du salon des logs.");
                                 None
-                            }
-                        };
+                            },
+                            |chan| Some(PreloadedChannel::Loaded(chan)),
+                        );
                     }
 
                     let bot_mutex = Arc::new(Mutex::new(self));

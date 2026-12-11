@@ -48,13 +48,7 @@ impl<T: Object> Affichan<T> {
         Self {
             chan: PreloadedChannel::Unloaded(chan),
             messages: HashMap::new(),
-            test: Box::new(move |ecrit| {
-                if let Some(ecrit) = ecrit {
-                    test(ecrit)
-                } else {
-                    false
-                }
-            }),
+            test: Box::new(move |ecrit| ecrit.is_some_and(&test)),
         }
     }
 
@@ -111,21 +105,26 @@ impl<T: Object> Affichan<T> {
             let ctx = ctx.clone();
             let chan = chan.clone();
             async move {
-                if object_id.is_none() || message_id.is_none() {
-                    Err(ErrType::YamlParseError(
+                match (object_id, message_id) {
+                    (Some(object_id), Some(message_id)) => {
+                        let message_id = message_id as u64;
+                        println!("Récupération du message {message_id}…");
+                        chan.message(ctx, MessageId::new(message_id))
+                            .await
+                            .map_or_else(
+                                |_| {
+                                    eprintln!(
+                                        "Message {message_id} non trouvé sur Discord. Tant pis."
+                                    );
+                                    Ok(None)
+                                },
+                                |message| Ok(Some((object_id as u64, message))),
+                            )
+                    }
+                    _ => Err(ErrType::YamlParseError(
                         "Erreur de yaml dans un affichan: un identifiant n’est pas un entier."
                             .into(),
-                    ))
-                } else {
-                    let message_id = message_id.unwrap() as u64;
-                    println!("Récupération du message {message_id}…");
-                    match chan.message(ctx, MessageId::new(message_id)).await {
-                        Ok(message) => Ok(Some((object_id.unwrap() as u64, message))),
-                        Err(_) => {
-                            eprintln!("Message {message_id} non trouvé sur Discord. Tant pis.");
-                            Ok(None)
-                        }
-                    }
+                    )),
                 }
             }
         });

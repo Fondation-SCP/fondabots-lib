@@ -138,7 +138,7 @@ pub fn basicize(s: &str) -> String {
 pub async fn get_object<T: Object>(
     ctx: &Context<'_, DataType<T>, ErrType>,
     bot: &Bot<T>,
-    c: &String,
+    c: &str,
 ) -> Result<Option<u64>, ErrType> {
     if let Ok(id) = c.parse() {
         if bot.database.contains_key(&id) {
@@ -258,24 +258,21 @@ pub fn create_paged_list<T, F: FnMut(&T) -> String>(
     mut string_func: F,
     char_limit: usize,
 ) -> Vec<String> {
-    match objects.pop() {
-        Some(obj) => {
-            let obj_str = string_func(&obj);
-            let mut rec = create_paged_list(objects, string_func, char_limit);
-            if rec.is_empty() {
-                vec![obj_str]
+    objects.pop().map_or_else(Vec::new, |obj| {
+        let obj_str = string_func(&obj);
+        let mut rec = create_paged_list(objects, string_func, char_limit);
+        if rec.is_empty() {
+            vec![obj_str]
+        } else {
+            if rec.last().unwrap().len() + obj_str.len() > char_limit {
+                rec.push(obj_str);
             } else {
-                if rec.last().unwrap().len() + obj_str.len() > char_limit {
-                    rec.push(obj_str);
-                } else {
-                    let last_str = rec.pop().unwrap();
-                    rec.push(last_str + obj_str.as_str());
-                }
-                rec
+                let last_str = rec.pop().unwrap();
+                rec.push(last_str + obj_str.as_str());
             }
+            rec
         }
-        None => vec![],
-    }
+    })
 }
 
 /// Récupère tous les messages d’un salon Discord depuis le messae indiqué (ou sa création si [`None`]).
