@@ -65,10 +65,6 @@ impl Display for Error {
     }
 }
 
-unsafe impl Send for Error {}
-
-unsafe impl Sync for Error {}
-
 impl From<serenity_prelude::Error> for Error {
     fn from(e: serenity_prelude::Error) -> Self {
         Error::SerenityError(e)
