@@ -68,6 +68,7 @@ use crate::{Bot, DataType, ErrType};
 pub trait Object: Send + Sync + 'static + PartialEq + Clone + Debug {
     /* TODO 2.0 */
     #[deprecated(since = "1.1.0", note = "Méthode inutile. Sera supprimée en 2.0.0")]
+    #[must_use]
     fn new() -> Self {
         unimplemented!("Méthode supprimée.")
     }

@@ -44,6 +44,7 @@ pub struct Affichan<T: Object> {
 
 impl<T: Object> Affichan<T> {
     /// Créé un nouvel Affichan vide avec la fonction de test fournie.
+    #[must_use]
     pub fn new(chan: ChannelId, test: Box<dyn Fn(&T) -> bool + Sync + Send + 'static>) -> Self {
         Self {
             chan: PreloadedChannel::Unloaded(chan),
@@ -61,6 +62,7 @@ impl<T: Object> Affichan<T> {
     /// Sauvegarde les Affichans dans un objet YAML.
     ///
     /// Cette fonction est appelée automatiquement dans [`Bot::save`] pour tous les Affichans du bot.
+    #[must_use]
     pub fn save(&self) -> Yaml {
         Yaml::Array(
             self.messages
@@ -93,10 +95,7 @@ impl<T: Object> Affichan<T> {
         */
         let saved_data = saved_data.as_vec()
             .ok_or(ErrType::YamlParseError("Erreur de yaml dans les affichans: pas un tableau.".to_string()))?
-            .iter().filter_map(|yaml_message| match yaml_message.as_hash() {
-                Some(_) => Some((yaml_message["id"].as_i64(), yaml_message["message_id"].as_i64())),
-                None => {eprintln!("Attention : l'une des entrées d'une sauvegarde d'affichan n'est pas un Hash."); None}
-            }).collect::<Vec<_>>();
+            .iter().filter_map(|yaml_message| if yaml_message.as_hash().is_some() { Some((yaml_message["id"].as_i64(), yaml_message["message_id"].as_i64())) } else {eprintln!("Attention : l'une des entrées d'une sauvegarde d'affichan n'est pas un Hash."); None}).collect::<Vec<_>>();
 
         let ctx = Arc::new(ctx.clone());
         let chan = Arc::new(self.chan.get().unwrap().clone());
@@ -167,13 +166,13 @@ impl<T: Object> Affichan<T> {
                 })
                 .map(|(message, footer_id)| async move {
                     if let Some(object) = database.get(&footer_id) {
-                        if !self_messages.contains_key(&object.get_id()) {
-                            Some((object.get_id(), message.clone()))
-                        } else {
+                        if self_messages.contains_key(&object.get_id()) {
                             eprintln!("Message {} en trop: suppression.", message.id);
                             let ctx = ctx.clone();
                             tokio::spawn(async move { message.delete(ctx).await });
                             None
+                        } else {
+                            Some((object.get_id(), message.clone()))
                         }
                     } else {
                         eprintln!(
@@ -326,7 +325,7 @@ impl<T: Object> Affichan<T> {
                         .await
                     {
                         Err(_) => Some(*object_id),
-                        Ok(_) => None,
+                        Ok(()) => None,
                     }
                 }),
         )
@@ -447,11 +446,13 @@ impl<T: Object> Affichan<T> {
     }
 
     /// Vérifie si un objet est contenu dans l’affichan.
+    #[must_use]
     pub fn contains_object(&self, object_id: &u64) -> bool {
         self.messages.contains_key(object_id)
     }
 
     /// Renvoie l’identifiant du salon Discord, qu’il ait été chargé ou non.
+    #[must_use]
     pub fn get_chan_id(&self) -> u64 {
         match &self.chan {
             PreloadedChannel::Loaded(guild_channel) => &guild_channel.id,

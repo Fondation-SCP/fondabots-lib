@@ -22,7 +22,7 @@ pub type CommandChecker<T> =
 ///
 /// En cas d'utilisation directe de la structure `CommandData {}`, incluez systématiquement
 /// les valeurs par défaut `..CommandData::default()` même s'il n'y en a pas d'autres.
-/// Une mise à jour ajoutant une CommandData ne sera pas considérée comme potentiellement cassante,
+/// Une mise à jour ajoutant une `CommandData` ne sera pas considérée comme potentiellement cassante,
 /// mais l'absence des valeurs par défaut pourra rendre votre code non-compilable tant que les
 /// nouvelles valeurs n'ont pas été définies.
 #[derive(Default)]
@@ -48,6 +48,7 @@ impl CommandData {
 
     /// Raccourci pour créer un [`CommandData`] ne divergeant que par le niveau de [`Permission`]
     /// de la commande.
+    #[must_use]
     pub fn perms(permission: Permission) -> CommandData {
         CommandData {
             permission,

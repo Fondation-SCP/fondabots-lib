@@ -77,7 +77,7 @@ pub async fn plop<T: Object>(ctx: Context<'_, DataType<T>, ErrType>) -> Result<(
 /// Supprime un objet de la base de données.
 ///
 /// Le nom entré doit être suffisamment précis pour identifier un seul écrit. Sinon, entrer
-/// l’identifiant de l’écrit et mettre est_id à true. Attention : il n’y a pas de confirmation,
+/// l’identifiant de l’écrit et mettre `est_id` à true. Attention : il n’y a pas de confirmation,
 /// soyez sûr d’entrer le bon nom.
 #[poise::command(slash_command, category = "Édition", custom_data = CommandData::perms(Permission::WRITE), check = CommandData::check)]
 pub async fn supprimer<T: Object>(

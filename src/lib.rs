@@ -60,8 +60,8 @@ pub use errors::Error as ErrType;
 #[deprecated(since = "1.1.0", note = "Utiliser fondabots_lib::object::Object")]
 pub use object::Object;
 
-/// Réutilisation de yaml_rust2 très importante dans cette bibliothèque ; cela évite aux bots
-/// utilisant la lib de devoir avoir yaml_rust2 dans leurs dépendances (et donc d'éviter les
+/// Réutilisation de `yaml_rust2` très importante dans cette bibliothèque ; cela évite aux bots
+/// utilisant la lib de devoir avoir `yaml_rust2` dans leurs dépendances (et donc d'éviter les
 /// incohérences de versions).
 pub use yaml_rust2;
 
@@ -430,13 +430,14 @@ impl<T: Object> Bot<T> {
     /// Permet de définir une fonction pour `command_checker` autre que celle par défaut.
     ///
     /// La valeur par défaut de cette fonction renvoie toujours `true`.
+    #[must_use]
     pub fn command_checker(mut self, f: Box<CommandChecker<T>>) -> Self {
         self.command_checker = f;
         self
     }
 
-    /// Ajoute un EventHandler supplémentaire permettant de traiter des évènements Discord
-    /// avant la librairie Fondabots. Voir crate::EventHandler pour plus de précisions.
+    /// Ajoute un `EventHandler` supplémentaire permettant de traiter des évènements Discord
+    /// avant la librairie Fondabots. Voir `crate::EventHandler` pour plus de précisions.
     ///
     /// Si cette fonction renvoie Ok(false) ou Err(_), l'évènement ne sera pas traité par la
     /// librairie Fondabots.
@@ -446,12 +447,14 @@ impl<T: Object> Bot<T> {
     }
 
     /// Permet de définir les utilisateurs propriétaires du bot pour les commandes en ayant besoin.
+    #[must_use]
     pub fn owners(mut self, owners: HashSet<UserId>) -> Self {
         self.owners = owners;
         self
     }
 
     /// Définit un salon pour les logs.
+    #[must_use]
     pub fn set_log(mut self, chan_id: u64) -> Self {
         self.log = Some(PreloadedChannel::Unloaded(ChannelId::new(chan_id)));
         self
@@ -536,14 +539,14 @@ impl<T: Object> Bot<T> {
             let id = interaction
                 .data
                 .custom_id
-                .split("-")
+                .split('-')
                 .next()
                 .ok_or(ErrType::InteractionIDError(
                     interaction.data.custom_id.clone(),
                     interaction.message.id.get(),
                 ))?
                 .to_string();
-            let next: i32 = if interaction.data.custom_id.split("-").last().ok_or(
+            let next: i32 = if interaction.data.custom_id.split('-').next_back().ok_or(
                 ErrType::InteractionIDError(
                     interaction.data.custom_id.clone(),
                     interaction.message.id.get(),
@@ -556,22 +559,20 @@ impl<T: Object> Bot<T> {
             };
             self._multimessage_bouton(id, next, ctx, interaction)
                 .await?;
-        } else {
-            if let Err(e) = T::buttons(ctx, interaction, self).await {
-                match e {
-                    ErrType::ObjectNotFound(obj) => {
-                        eprintln!(
-                            "Objet {obj} non trouvé associé au bouton {}. Suppression du message.",
-                            interaction.data.custom_id
-                        );
-                        interaction.message.delete(ctx).await?;
-                    }
-                    ErrType::InteractionIDError(_, _) => eprintln!("{e}"), /* Tant pis, on va pas faire crash le bot pour un bouton mal formé. */
-                    _ => return Err(e),
+        } else if let Err(e) = T::buttons(ctx, interaction, self).await {
+            match e {
+                ErrType::ObjectNotFound(obj) => {
+                    eprintln!(
+                        "Objet {obj} non trouvé associé au bouton {}. Suppression du message.",
+                        interaction.data.custom_id
+                    );
+                    interaction.message.delete(ctx).await?;
                 }
-            } else {
-                self.update_affichans(ctx).await?;
+                ErrType::InteractionIDError(_, _) => eprintln!("{e}"), /* Tant pis, on va pas faire crash le bot pour un bouton mal formé. */
+                _ => return Err(e),
             }
+        } else {
+            self.update_affichans(ctx).await?;
         }
         Ok(())
     }
@@ -662,14 +663,15 @@ impl<T: Object> Bot<T> {
     /// Exemple : Pour le titre « La Fondation SCP », les critères « fonda »,
     /// « scp » et « fonda scp » seront valides. Par contre, le critère
     /// « fondations » rejettera ce titre.
+    #[must_use]
     pub fn search(&self, critere: &str) -> Vec<&u64> {
         self.database
             .iter()
             .filter(|(_, object)| {
-                critere.split(" ").map(basicize).all(|mot_critere| {
+                critere.split(' ').map(basicize).all(|mot_critere| {
                     object
                         .get_name()
-                        .split(" ")
+                        .split(' ')
                         .map(basicize)
                         .any(|mot_objet| mot_objet.contains(&mot_critere))
                 })
@@ -766,6 +768,7 @@ impl<T: Object> Bot<T> {
         since = "1.1.0",
         note = "Déplacé à fondabots_lib::tools::get_multimessages"
     )]
+    #[must_use]
     pub fn get_multimessages(pages: Vec<String>, template: CreateEmbed) -> Vec<CreateEmbed> {
         tools::get_multimessages(pages, template)
     }

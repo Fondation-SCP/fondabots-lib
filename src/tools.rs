@@ -120,9 +120,10 @@ macro_rules! try_loop {
 
 /// Simplifie une chaîne de caractères en la mettant en minuscules, remplaçant certains caractères
 /// en caractères équivalents plus communs, et en supprimant les diacritiques et caractères non-ascii.
+#[must_use]
 pub fn basicize(s: &str) -> String {
     s.to_lowercase()
-        .replace("`", "'")
+        .replace('`', "'")
         .replace(" ", " ")
         .nfd()
         .filter(|c| c.is_ascii() || c.is_alphanumeric())
@@ -167,6 +168,7 @@ pub async fn get_object<T: Object>(
 
 /// Lit un [`Timestamp`] au format `%d/%m/%Y` depuis une chaîne de caractères. Renvoie [`None`]
 /// si le format de la chaîne de caractères est incorrect.
+#[must_use]
 pub fn parse_date(date: String) -> Option<Timestamp> {
     Some(Timestamp::from(DateTime::<Utc>::from_naive_utc_and_offset(
         NaiveDate::parse_from_str(date.as_str(), "%d/%m/%Y")
@@ -190,13 +192,14 @@ pub fn alias<T: Object>(
 }
 
 /// Transforme une liste de chaînes de caractères en une liste d’embeds Discord d’après un
-/// template (CreateEmbed déjà pré-rempli, qui sera copié).
+/// template (`CreateEmbed` déjà pré-rempli, qui sera copié).
 ///
 /// Sont affectés les champs `footer` ([`CreateEmbed::footer`]) pour la liste des pages et
 /// `description` ([`CreateEmbed::description`]) pour le contenu des embeds. Attention : il est
 /// attendu que chaque chaîne de caractères dans la liste fournie permette de respecter la limite
 /// de 2 000 caractères des embeds, sans quoi il y aura une erreur à l’envoi ; cette
 /// fonction ne le vérifie pas.
+#[must_use]
 pub fn get_multimessages(pages: Vec<String>, template: CreateEmbed) -> Vec<CreateEmbed> {
     let mut counter = 0;
     let total = pages.len().to_string();
@@ -239,6 +242,7 @@ fn _sort_merge<'a, T: Object>(
 }
 
 /// Tri un vecteur d’objets (avec leurs identifiants) par date, du plus récent au plus ancien.
+#[must_use]
 pub fn sort_by_date<'a, T: Object>(v: Vec<(&'a u64, &'a T)>) -> Vec<(&'a u64, &'a T)> {
     if v.len() <= 1 {
         v
@@ -277,7 +281,7 @@ pub fn create_paged_list<T, F: FnMut(&T) -> String>(
 
 /// Récupère tous les messages d’un salon Discord depuis le messae indiqué (ou sa création si [`None`]).
 /// Attention : cette commande
-/// peut prendre un certain temps à s’exécuter. Fonction récursive asynchrone renvoyant BoxFuture.
+/// peut prendre un certain temps à s’exécuter. Fonction récursive asynchrone renvoyant `BoxFuture`.
 pub fn get_channel_messages<'a>(
     chan: &'a GuildChannel,
     ctx: &'a SerenityContext,
@@ -308,12 +312,12 @@ pub async fn check_for_role<T: Object>(
 ) -> Result<bool, ErrType> {
     let member = ctx.author_member().await;
     if let Some(member) = member {
-        if !member.roles.contains(&role) {
+        if member.roles.contains(&role) {
+            Ok(true)
+        } else {
             ctx.reply("Vous n'avez pas l'autorisation d'utiliser cette commande.")
                 .await?;
             Ok(false)
-        } else {
-            Ok(true)
         }
     } else {
         ctx.reply("Échec de la vérification de l'autorisation d'utiliser la commande. Réessayez plus tard.").await?;
@@ -321,6 +325,7 @@ pub async fn check_for_role<T: Object>(
     }
 }
 
+#[must_use]
 pub fn user_desc(user: &User) -> String {
     format!("{} (id: {})", user.display_name(), user.id)
 }
