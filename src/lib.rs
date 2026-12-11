@@ -32,7 +32,6 @@ use std::io;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use chrono::{DateTime, Utc};
 use poise::Context;
 use poise::Framework;
 use poise::futures_util::FutureExt;
@@ -107,7 +106,7 @@ pub struct Bot<T: Object> {
 
     /// Date et heure du dernier écrit récupéré dans les flux RSS. Ce champ est à réutiliser dans
     /// [`Object::maj_rss`] pour éviter de récupérer plusieurs fois le même écrit.
-    pub last_rss_update: DateTime<Utc>,
+    pub last_rss_update: jiff::Timestamp,
 
     /* Identifiant du bot. None si le bot n’est pas encore chargé. */
     self_id: Option<UserId>,
@@ -162,7 +161,7 @@ impl<T: Object> Default for Bot<T> {
     fn default() -> Self {
         Self {
             database: HashMap::new(),
-            last_rss_update: DateTime::from_timestamp(0, 0).unwrap(),
+            last_rss_update: jiff::Timestamp::UNIX_EPOCH,
             self_id: None,
             history: VecDeque::new(),
             multimessages: HashMap::new(),
@@ -284,9 +283,9 @@ impl<T: Object> Bot<T> {
             }
         };
 
-        self.last_rss_update = DateTime::from_timestamp(last_update, 0).ok_or(
-            ErrType::YamlParseError("Mauvais format de date pour last_rss_update.".to_string()),
-        )?;
+        self.last_rss_update = jiff::Timestamp::from_second(last_update).map_err(|_| {
+            ErrType::YamlParseError("Mauvais format de date pour last_rss_update.".to_string())
+        })?;
 
         self.affichans = affichans;
 
@@ -663,7 +662,7 @@ impl<T: Object> Bot<T> {
         yaml_out.insert(Yaml::String("entries".into()), Yaml::Array(objects_out));
         yaml_out.insert(
             Yaml::String("last_rss_update".into()),
-            Yaml::Integer(self.last_rss_update.timestamp()),
+            Yaml::Integer(self.last_rss_update.as_second()),
         );
         yaml_out.insert(Yaml::String("affichans".into()), Yaml::Hash(affichans_out));
         let mut out_str = String::new();

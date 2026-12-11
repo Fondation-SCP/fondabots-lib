@@ -4,7 +4,7 @@
 
 use crate::object::Object;
 use crate::{Bot, DataType, ErrType};
-use chrono::{DateTime, NaiveDate, Utc};
+use jiff::{civil::Date, tz::TimeZone};
 use poise::{Command, Context, CreateReply, serenity_prelude as serenity};
 use serenity::all::{
     ChannelId, CreateEmbed, CreateEmbedFooter, GuildChannel, RoleId, Timestamp, User, UserId,
@@ -170,10 +170,10 @@ pub async fn get_object<T: Object>(
 /// si le format de la chaîne de caractères est incorrect.
 #[must_use]
 pub fn parse_date(date: &str) -> Option<Timestamp> {
-    NaiveDate::parse_from_str(date, "%d/%m/%Y")
+    Date::strptime("%d/%m/%Y", date)
         .ok()
-        .and_then(|d| d.and_hms_opt(0, 0, 0))
-        .map(|d| Timestamp::from(DateTime::<Utc>::from_naive_utc_and_offset(d, Utc)))
+        .and_then(|d| d.to_zoned_datetime(TimeZone::UTC).ok())
+        .and_then(|z| Timestamp::from_unix_timestamp(z.timestamp().as_second()).ok())
 }
 
 /// Fonction auxiliaire pour la création d’une commande alias d’une autre commande. Pour l’utiliser,
