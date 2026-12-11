@@ -201,15 +201,14 @@ pub fn alias<T: Object>(
 /// fonction ne le vérifie pas.
 #[must_use]
 pub fn get_multimessages(pages: Vec<String>, template: CreateEmbed) -> Vec<CreateEmbed> {
-    let mut counter = 0;
-    let total = pages.len().to_string();
+    let total = pages.len();
     pages
         .into_iter()
-        .map(|page| {
-            counter += 1;
+        .enumerate()
+        .map(|(i, page)| {
             template
                 .clone()
-                .footer(CreateEmbedFooter::new(format!("Page {counter} / {total}")))
+                .footer(CreateEmbedFooter::new(format!("Page {} / {total}", i + 1)))
                 .description(page)
         })
         .collect()
