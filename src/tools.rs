@@ -2,7 +2,8 @@
 //! à la suite de besoins communs dans plusieurs utilisation pratiques. Ces differents objets n’ont
 //! aucun lien entre eux pour la plupart, sauf spécification contraire.
 
-use crate::{Bot, DataType, ErrType, Object};
+use crate::object::Object;
+use crate::{Bot, DataType, ErrType};
 use chrono::{DateTime, NaiveDate, Utc};
 use poise::{Command, Context, CreateReply, serenity_prelude as serenity};
 use serenity::all::{

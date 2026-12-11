@@ -14,8 +14,9 @@ use yaml_rust2::{Yaml, yaml};
 
 use crate::Bot;
 use crate::ErrType;
+use crate::object::Object;
 use crate::tools::Preloaded;
-use crate::{Object, errors, tools};
+use crate::{errors, tools};
 
 /// Un salon d’affichage du bot.
 ///

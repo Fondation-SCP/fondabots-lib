@@ -58,8 +58,7 @@ use affichan::Affichan;
 /// Type d’erreur utilisé par la bibliothèque fondabots. Renommé ici pour permettre un
 /// changement rapide si besoin et l’évitement d’une confusion avec d’autres types d’erreurs.
 pub use errors::Error as ErrType;
-#[deprecated(since = "1.1.0", note = "Utiliser fondabots_lib::object::Object")]
-pub use object::Object;
+use object::Object;
 
 /// Réutilisation de `yaml_rust2` très importante dans cette bibliothèque ; cela évite aux bots
 /// utilisant la lib de devoir avoir `yaml_rust2` dans leurs dépendances (et donc d'éviter les
@@ -297,6 +296,7 @@ impl<T: Object> Bot<T> {
 
         commands.append(&mut commands::command_list());
 
+        let owners = self.owners.clone();
         let framework = Framework::builder()
             .options(poise::FrameworkOptions {
                 commands,
@@ -349,7 +349,7 @@ impl<T: Object> Bot<T> {
                         Ok(())
                     })
                 },
-                // owners, TODO 2.0: ajouter les owners
+                owners,
                 ..Default::default()
             })
             /* ----- setup ------ */

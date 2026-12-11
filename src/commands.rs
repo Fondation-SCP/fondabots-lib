@@ -2,9 +2,9 @@
 
 use super::DataType;
 use super::ErrType;
-use super::Object;
 use super::tools;
 use crate::command_data::{CommandData, Permission};
+use crate::object::Object;
 use crate::tools::get_object;
 use crate::tools::{alias, user_desc};
 use poise::Command;

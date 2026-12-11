@@ -71,12 +71,6 @@ use crate::{Bot, DataType, ErrType};
     note = "le type d’objet du bot doit implémenter `Object` (et donc `Send + Sync + 'static + PartialEq + Clone + Debug`)"
 )]
 pub trait Object: Send + Sync + 'static + PartialEq + Clone + Debug {
-    /* TODO 2.0 */
-    #[deprecated(since = "1.1.0", note = "Méthode inutile. Sera supprimée en 2.0.0")]
-    #[must_use]
-    fn new() -> Self {
-        unimplemented!("Méthode supprimée.")
-    }
     /// Renvoie l’identifiant de l’objet. Cet identifiant doit être le même que celui utilisé
     /// dans la base de données de [`Bot`] sous peine de causer des comportements imprévisibles.
     fn get_id(&self) -> u64;
@@ -179,26 +173,10 @@ pub trait Object: Send + Sync + 'static + PartialEq + Clone + Debug {
     ) -> impl std::future::Future<Output = Result<(), ErrType>> + Send;
 
     /// Renvoie la date de l’objet.
-    ///
-    /// <div class="warning">
-    /// Bien que ça ne soit pas requis pour la compilation pour des raisons de compatiblité rétroactive,
-    /// tout appel à cette méthode non-réimplémentée aboutira en une panique.
-    /// </div>
-    fn get_date(&self) -> &Timestamp {
-        /* TODO 2.0 rendre obligatoire */
-        unimplemented!("Cette méthode devrait être ré-implémentée.")
-    }
+    fn get_date(&self) -> &Timestamp;
 
     /// Modifie la date de l’objet.
-    ///
-    /// <div class="warning">
-    /// Bien que ça ne soit pas requis pour la compilation pour des raisons de compatiblité rétroactive,
-    /// tout appel à cette méthode non-réimplémentée aboutira en une panique.
-    /// </div>
-    fn set_date(&mut self, _t: Timestamp) {
-        /* TODO 2.0 rendre obligatoire */
-        unimplemented!("Cette méthode devrait être ré-implémentée.")
-    }
+    fn set_date(&mut self, t: Timestamp);
 }
 
 /// Ce trait permet d’utiliser les fonctions auxiliaires génériques de [`crate::generic_commands`] sur des
