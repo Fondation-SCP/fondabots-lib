@@ -177,24 +177,18 @@ pub async fn renommer<T: Object>(
 pub async fn doublons<T: Object>(ctx: Context<'_, DataType<T>, ErrType>) -> Result<(), ErrType> {
     ctx.defer().await?;
     let bot = &mut ctx.data().lock().await;
-    let database = &mut bot.database;
-    let (_, doublons) = database.iter().fold(
-        (Vec::new(), Vec::new()),
-        |(names, to_del), (object_id, object)| {
-            if names.contains(&object.get_name()) {
-                (names, [to_del, vec![*object_id]].concat())
-            } else {
-                ([names, vec![object.get_name()]].concat(), to_del)
-            }
-        },
-    );
+    let mut vus = HashSet::new();
+    let doublons: Vec<u64> = bot
+        .database
+        .iter()
+        .filter(|(_, object)| !vus.insert(object.get_name()))
+        .map(|(&id, _)| id)
+        .collect();
     let nb_deleted = doublons.len();
     bot.archive(doublons.clone());
-    /* Réemprunt après archive */
-    let database = &mut bot.database;
-    doublons.iter().for_each(|doublon| {
-        database.remove(doublon);
-    });
+    for doublon in &doublons {
+        bot.database.remove(doublon);
+    }
 
     ctx.send(CreateReply::default().content(if nb_deleted == 0 {
         "Aucun doublon trouvé.".to_string()
