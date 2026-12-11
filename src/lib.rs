@@ -373,7 +373,7 @@ impl<T: Object> Bot<T> {
                         });
                         affichan.init(
                             &self.database,
-                            self.self_id.as_ref().unwrap(),
+                            &ready.user.id,
                             affichan_data,
                             ctx,
                         )
@@ -382,14 +382,16 @@ impl<T: Object> Bot<T> {
                     println!("Chargement des salons absolus.");
 
                     self.absolute_chans =
-                        try_join_all(absolute_chans.iter().map(|(&name, chan_id)| async move {
-                            match ChannelId::new(*chan_id).to_channel(ctx).await {
-                                Ok(chan) => Ok((name, chan.guild().unwrap())),
-                                Err(e) => Err(e),
-                            }
+                        try_join_all(absolute_chans.iter().map(|(&name, &chan_id)| async move {
+                            let chan = ChannelId::new(chan_id).to_channel(ctx).await?;
+                            let chan = chan.guild().ok_or_else(|| {
+                                ErrType::ObjectNotFound(format!(
+                                    "Le salon absolu « {name} » ({chan_id}) n’est pas un salon de serveur."
+                                ))
+                            })?;
+                            Ok::<_, ErrType>((name, chan))
                         }))
-                        .await
-                        .unwrap()
+                        .await?
                         .into_iter()
                         .collect();
 
