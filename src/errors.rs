@@ -93,4 +93,21 @@ impl From<SystemTimeError> for Error {
     }
 }
 
-impl std::error::Error for Error {}
+impl Error {
+    pub fn lib(e: impl std::error::Error + Send + Sync + 'static) -> Self {
+        Error::LibError(Box::new(e))
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Error::SerenityError(e) => Some(e),
+            Error::YamlEmitError(e) => Some(e),
+            Error::IOError(e) => Some(e),
+            Error::SystemTimeError(e) => Some(e),
+            Error::LibError(e) => Some(e.as_ref()),
+            _ => None,
+        }
+    }
+}
