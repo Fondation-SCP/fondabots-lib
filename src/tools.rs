@@ -165,7 +165,7 @@ pub fn parse_date(date: String) -> Option<Timestamp> {
 /// des commandes. La commande d’alias aura automatiquement les mêmes propriétés que la commande
 /// originale (description, paramètres), à l’exception de son nom.
 pub fn alias<T: Object>(name: &str, mut com: Command<DataType<T>, ErrType>) -> Command<DataType<T>, ErrType> {
-    com.name = name.to_string();
+    com.name = name.to_string().into();
     com
 }
 

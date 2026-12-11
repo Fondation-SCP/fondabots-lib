@@ -268,11 +268,11 @@ impl<T: Object> Bot<T> {
             .options(poise::FrameworkOptions {
                 commands,
                 /* ------ event handler ----- */
-                event_handler: |ctx, event, _framework_context, data| {
+                event_handler: |fw, event| {
                     Box::pin(async move {
-                        let bot = &mut data.lock().await;
+                        let bot = &mut fw.user_data.lock().await;
 
-                        match (bot.event_handler)(ctx, event, data).await {
+                        match (bot.event_handler)(fw.serenity_context, event, fw.user_data).await {
                             Ok(false) => return Ok(()),
                             Err(e) => return Err(e),
                             Ok(true) => ()
@@ -280,8 +280,8 @@ impl<T: Object> Bot<T> {
 
                         /* Traitement des évènements */
                         if let Err(e) = match event {
-                            FullEvent::InteractionCreate {interaction: Interaction::Component(component), ..} => bot.handle_interaction(ctx, &mut component.clone()).await,
-                            FullEvent::MessageDelete {deleted_message_id, ..} => bot.check_deletions(ctx, &deleted_message_id).await,
+                            FullEvent::InteractionCreate {interaction: Interaction::Component(component), ..} => bot.handle_interaction(fw.serenity_context, &mut component.clone()).await,
+                            FullEvent::MessageDelete {deleted_message_id, ..} => bot.check_deletions(fw.serenity_context, &deleted_message_id).await,
                             _ => return Ok(())  /* Évite de mettre à jour les affichans ou sauvegarde à chaque event */
                         } {
                             eprintln!("Erreur lors de la réception d’un évènement : {e}");
@@ -290,7 +290,7 @@ impl<T: Object> Bot<T> {
 
                         /* Mise à jour des affichans */
                         if bot.update_affichans {
-                            if let Err(e) = bot.update_affichans(ctx).await {
+                            if let Err(e) = bot.update_affichans(fw.serenity_context).await {
                                 eprintln!("Erreur lors de la mise à jour des affichans : {e}");
                                 return Err(e);
                             }
