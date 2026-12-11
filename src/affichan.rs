@@ -39,7 +39,7 @@ pub struct Affichan<T: Object> {
     /// Attention : l’objet est fourni en tant que [`Option`] étant donné que l’existence
     /// de l’objet n’est pas assurée lors de l’utilisation de ces tests. Il convient à l’utilisateur
     /// de cette librairie de prendre en compte le cas où celle-ci serait [`None`].
-    test: Box<dyn Fn(Option<&T>) -> bool + Sync + Send + 'static>
+    test: Box<dyn Fn(Option<&T>) -> bool + Sync + Send + 'static>,
 }
 
 impl<T: Object> Affichan<T> {
@@ -51,8 +51,10 @@ impl<T: Object> Affichan<T> {
             test: Box::new(move |ecrit| {
                 if let Some(ecrit) = ecrit {
                     test(ecrit)
-                } else {false}
-            })
+                } else {
+                    false
+                }
+            }),
         }
     }
 
@@ -66,20 +68,35 @@ impl<T: Object> Affichan<T> {
     ///
     /// Cette fonction est appelée automatiquement dans [`Bot::save`] pour tous les Affichans du bot.
     pub fn save(&self) -> Yaml {
-        Yaml::Array(self.messages.iter().map(|(&object_id, message)| {
-            let mut out = yaml::Hash::new();
-            out.insert(Yaml::String("id".to_string()), Yaml::Integer(object_id as i64));
-            out.insert(Yaml::String("message_id".to_string()), Yaml::Integer(message.id.get() as i64));
-            Yaml::Hash(out)
-        }).collect())
+        Yaml::Array(
+            self.messages
+                .iter()
+                .map(|(&object_id, message)| {
+                    let mut out = yaml::Hash::new();
+                    out.insert(
+                        Yaml::String("id".to_string()),
+                        Yaml::Integer(object_id as i64),
+                    );
+                    out.insert(
+                        Yaml::String("message_id".to_string()),
+                        Yaml::Integer(message.id.get() as i64),
+                    );
+                    Yaml::Hash(out)
+                })
+                .collect(),
+        )
     }
 
-/* Charge une sauvegarde d’Affichan. Fonction utilisée dans init. */
-    async fn _load_from_save(&self, saved_data: &Yaml, ctx: &SerenityContext) -> Result<HashMap<u64, Message>, ErrType> {
+    /* Charge une sauvegarde d’Affichan. Fonction utilisée dans init. */
+    async fn _load_from_save(
+        &self,
+        saved_data: &Yaml,
+        ctx: &SerenityContext,
+    ) -> Result<HashMap<u64, Message>, ErrType> {
         println!("Chargement à partir d'une sauvegarde d'affichan…");
         /* Clonage gênant (clone toutes les données yaml de l'affichan) mais nécessaire pour pouvoir
-           refiler les données aux threads.
-         */
+          refiler les données aux threads.
+        */
         let saved_data = saved_data.as_vec()
             .ok_or(ErrType::YamlParseError("Erreur de yaml dans les affichans: pas un tableau.".to_string()))?
             .iter().filter_map(|yaml_message| match yaml_message.as_hash() {
@@ -90,59 +107,90 @@ impl<T: Object> Affichan<T> {
         let ctx = Arc::new(ctx.clone());
         let chan = Arc::new(self.chan.get().unwrap().clone());
 
-        let futures = saved_data.into_iter()
-            .map(move |(object_id, message_id)| {
+        let futures = saved_data.into_iter().map(move |(object_id, message_id)| {
             let ctx = ctx.clone();
             let chan = chan.clone();
             async move {
                 if object_id.is_none() || message_id.is_none() {
-                    Err(ErrType::YamlParseError("Erreur de yaml dans un affichan: un identifiant n’est pas un entier.".into()))
+                    Err(ErrType::YamlParseError(
+                        "Erreur de yaml dans un affichan: un identifiant n’est pas un entier."
+                            .into(),
+                    ))
                 } else {
                     let message_id = message_id.unwrap() as u64;
                     println!("Récupération du message {message_id}…");
                     match chan.message(ctx, MessageId::new(message_id)).await {
                         Ok(message) => Ok(Some((object_id.unwrap() as u64, message))),
-                        Err(_) => {eprintln!("Message {message_id} non trouvé sur Discord. Tant pis."); Ok(None)}
+                        Err(_) => {
+                            eprintln!("Message {message_id} non trouvé sur Discord. Tant pis.");
+                            Ok(None)
+                        }
                     }
                 }
             }
         });
 
-        Ok(tokio_stream::iter(futures).buffer_unordered(4).try_collect::<Vec<_>>().await?
-            .into_iter().filter_map(|x| x).collect())
+        Ok(tokio_stream::iter(futures)
+            .buffer_unordered(4)
+            .try_collect::<Vec<_>>()
+            .await?
+            .into_iter()
+            .flatten()
+            .collect())
     }
 
     /* Retrouve les objets de l’Affichan d’après les messages déjà présents dans le salon Discord. Fonction utilisée dans init. */
-    async fn _load_from_messages(&self, database: &HashMap<u64, T>, self_id: &UserId, messages: Vec<Message>, ctx: &Context) -> Result<HashMap<u64, Message>, Error> {
+    async fn _load_from_messages(
+        &self,
+        database: &HashMap<u64, T>,
+        self_id: &UserId,
+        messages: Vec<Message>,
+        ctx: &Context,
+    ) -> Result<HashMap<u64, Message>, Error> {
         println!("Chargement à partir des messages…");
         let self_messages = &self.messages;
 
-        Ok(join_all(messages.into_iter().filter(|message|
-            message.author.id.get() == self_id.get()
-                && !message.embeds.is_empty()
-        )
-            .filter_map(|message| message.embeds.get(0).unwrap()
-                .footer.as_ref()
-                .and_then(|footer| footer.text.parse().ok())
-                .and_then(|footer_text| Some((message, footer_text))))
-            .map(|(message, footer_id)| async move {
-                if let Some(object) = database.get(&footer_id) {
-                    if !self_messages.contains_key(&object.get_id()) {
-                        Some((object.get_id(), message.clone()))
+        Ok(join_all(
+            messages
+                .into_iter()
+                .filter(|message| {
+                    message.author.id.get() == self_id.get() && !message.embeds.is_empty()
+                })
+                .filter_map(|message| {
+                    message
+                        .embeds
+                        .first()
+                        .unwrap()
+                        .footer
+                        .as_ref()
+                        .and_then(|footer| footer.text.parse().ok())
+                        .map(|footer_text| (message, footer_text))
+                })
+                .map(|(message, footer_id)| async move {
+                    if let Some(object) = database.get(&footer_id) {
+                        if !self_messages.contains_key(&object.get_id()) {
+                            Some((object.get_id(), message.clone()))
+                        } else {
+                            eprintln!("Message {} en trop: suppression.", message.id);
+                            let ctx = ctx.clone();
+                            tokio::spawn(async move { message.delete(ctx).await });
+                            None
+                        }
                     } else {
-                        eprintln!("Message {} en trop: suppression.", message.id);
+                        eprintln!(
+                            "Message {} sans objet associé: message supprimé.",
+                            message.id
+                        );
                         let ctx = ctx.clone();
-                        tokio::spawn(async move {message.delete(ctx).await});
+                        tokio::spawn(async move { message.delete(ctx).await });
                         None
                     }
-                } else {
-                    eprintln!("Message {} sans objet associé: message supprimé.", message.id);
-                    let ctx = ctx.clone();
-                    tokio::spawn(async move {message.delete(ctx).await});
-                    None
-                }
-            })).await
-            .into_iter().filter_map(|option| option).collect())
+                }),
+        )
+        .await
+        .into_iter()
+        .flatten()
+        .collect())
     }
 
     /// Initiatise l’Affichan en chargeant ses données à partir d’une sauvegarde ou des messages
@@ -151,93 +199,142 @@ impl<T: Object> Affichan<T> {
     /// tous les Affichan déclarés.
     ///
     /// Appelle [`Affichan::update`] après le chargement des messages.
-    pub async fn init(&mut self, database: &HashMap<u64, T>, self_id: &UserId, saved_data: Option<&Yaml>, ctx: &SerenityContext) -> Result<(), ErrType> {
+    pub async fn init(
+        &mut self,
+        database: &HashMap<u64, T>,
+        self_id: &UserId,
+        saved_data: Option<&Yaml>,
+        ctx: &SerenityContext,
+    ) -> Result<(), ErrType> {
         self._load(ctx).await?;
 
         self.messages = match saved_data {
             Some(saved_data) => self._load_from_save(saved_data, ctx).await,
-            None => self._load_from_messages(database, self_id, tools::get_channel_messages(self.chan.get()?, ctx, None).await?, ctx).await
+            None => {
+                self._load_from_messages(
+                    database,
+                    self_id,
+                    tools::get_channel_messages(self.chan.get()?, ctx, None).await?,
+                    ctx,
+                )
+                .await
+            }
         }?;
 
         self.update(database, ctx).await
     }
-
 
     /// Met à jour le salon d’affichage en modifiant les objets présents s’ils ont été modifiés,
     /// supprimant les objets qui n’y ont plus leur place et ajoutant les objets qui devraient
     /// y être.
     ///
     /// Utilisée par [`Bot::update_affichans`] qui appelle cette fonction pour tous les Affichans.
-    pub async fn update(&mut self, database: &HashMap<u64, T>, ctx: &SerenityContext) -> Result<(), ErrType> {
-
+    pub async fn update(
+        &mut self,
+        database: &HashMap<u64, T>,
+        ctx: &SerenityContext,
+    ) -> Result<(), ErrType> {
         /* Met à jour les objets déjà présents dans la base de données */
         let edit_fails = self._edit_messages_if_modified(database, ctx).await;
 
         let mut deleted_elements = Vec::new();
 
-        self.messages.retain(|object_id, message| { 
-                let keep = /* on garde si */
+        self.messages.retain(|object_id, message| {
+            let keep = /* on garde si */
                     database.contains_key(object_id) && /* dans la bdd */
                     (self.test)(database.get(object_id)) && /* true au test */
                     !edit_fails.contains(object_id);
-                if !keep {
-                    deleted_elements.push(take(message));
-                }
-                keep
+            if !keep {
+                deleted_elements.push(take(message));
             }
-        );
+            keep
+        });
 
         let ctx_arc_deletions = Arc::new(ctx.clone());
         let ctx_arc_messages = ctx_arc_deletions.clone();
 
-        tokio::spawn(tokio_stream::iter(deleted_elements.into_iter().map( move |message| {
-            let ctx = ctx_arc_deletions.clone(); /* Arc clone */
-            async move {message.delete(ctx).await}
-        })).buffer_unordered(4).collect::<Vec<_>>());
+        tokio::spawn(
+            tokio_stream::iter(deleted_elements.into_iter().map(move |message| {
+                let ctx = ctx_arc_deletions.clone(); /* Arc clone */
+                async move { message.delete(ctx).await }
+            }))
+            .buffer_unordered(4)
+            .collect::<Vec<_>>(),
+        );
 
         let self_chan = &self.chan;
         let self_test = &self.test;
 
-        let futures_messages = tools::sort_by_date(self._get_new_valid_objects_from_db(database, self_test))
-            .into_iter().rev()
-            .map(|(&object_id, object)| (object_id, object.get_message()))
-            .collect::<Vec<_>>().into_iter() /* Nettoyage de l'ancien itérateur pour y retirer les références */
-            .map(|(object_id, create_message)| { /* Comme ça les blocs async ne capturent aucune référence */
-            let ctx = ctx_arc_messages.clone();
-            let chan = self_chan.get().unwrap().clone();
-            async move {
-                Ok::<_, ErrType>(
-                    (object_id, chan.send_message(ctx, create_message).await?)
-                )
-            }
-        });
+        let futures_messages =
+            tools::sort_by_date(self._get_new_valid_objects_from_db(database, self_test))
+                .into_iter()
+                .rev()
+                .map(|(&object_id, object)| (object_id, object.get_message()))
+                .collect::<Vec<_>>()
+                .into_iter() /* Nettoyage de l'ancien itérateur pour y retirer les références */
+                .map(|(object_id, create_message)| {
+                    /* Comme ça les blocs async ne capturent aucune référence */
+                    let ctx = ctx_arc_messages.clone();
+                    let chan = self_chan.get().unwrap().clone();
+                    async move {
+                        Ok::<_, ErrType>((object_id, chan.send_message(ctx, create_message).await?))
+                    }
+                });
 
-        self.messages.extend(tokio_stream::iter(futures_messages).buffered(4).try_collect::<Vec<_>>().await?);
+        self.messages.extend(
+            tokio_stream::iter(futures_messages)
+                .buffered(4)
+                .try_collect::<Vec<_>>()
+                .await?,
+        );
         Ok(())
     }
 
     /* Renvoie tous les objets de la bdd qui ne sont pas déjà présents dans l’Affichan et
      * qui passent la fonction test. */
-    fn _get_new_valid_objects_from_db<'a>(&self, database: &'a HashMap<u64, T>, test: &Box<dyn Fn(Option<&T>) -> bool + Sync + Send + 'static>) -> Vec<(&'a u64, &'a T)> {
-        database.iter()
-            .filter(|(id, obj)|
-                (*test)(Some(obj)) && !self.messages.contains_key(id)
-            ).collect()
+    fn _get_new_valid_objects_from_db<'a>(
+        &self,
+        database: &'a HashMap<u64, T>,
+        test: &Box<dyn Fn(Option<&T>) -> bool + Sync + Send + 'static>,
+    ) -> Vec<(&'a u64, &'a T)> {
+        database
+            .iter()
+            .filter(|(id, obj)| (*test)(Some(obj)) && !self.messages.contains_key(id))
+            .collect()
     }
 
     /* Modifie tous les écrits valides (présents dans la BDD & respectant le test) et renvoie ceux
      * dont la modification a échoué (message inexistant le plus souvent).
      * Fonction utilisée dans update.
      */
-    async fn _edit_messages_if_modified(&mut self, database: &HashMap<u64, T>, ctx: &Context) -> Vec<u64> {
-        join_all(self.messages.iter_mut().filter(|(object_id, _)|
-             (self.test)(database.get(object_id)) && database.get(object_id).is_some_and(|object| object.is_modified())
-        ).map(|(object_id, message)| async {
-            match message.edit(ctx, database.get(object_id).unwrap().get_message_edit()).await {
-                Err(_) => Some(*object_id),
-                Ok(_) => None
-            }
-        })).await.into_iter().filter_map(|x| x).collect()
+    async fn _edit_messages_if_modified(
+        &mut self,
+        database: &HashMap<u64, T>,
+        ctx: &Context,
+    ) -> Vec<u64> {
+        join_all(
+            self.messages
+                .iter_mut()
+                .filter(|(object_id, _)| {
+                    (self.test)(database.get(object_id))
+                        && database
+                            .get(object_id)
+                            .is_some_and(super::object::Object::is_modified)
+                })
+                .map(|(object_id, message)| async {
+                    match message
+                        .edit(ctx, database.get(object_id).unwrap().get_message_edit())
+                        .await
+                    {
+                        Err(_) => Some(*object_id),
+                        Ok(_) => None,
+                    }
+                }),
+        )
+        .await
+        .into_iter()
+        .flatten()
+        .collect()
     }
 
     /// Appelle [`Affichan::refresh`] et supprime en plus tous les objets de l’affichan. Les objets valides
@@ -254,25 +351,38 @@ impl<T: Object> Affichan<T> {
     /// la suite. N’a aucun impact sur la liste des objets de l’affichan, seulement sur les messages.
     pub async fn refresh(&mut self, ctx: &SerenityContext) -> Result<(), ErrType> {
         let ctx_arc = Arc::new(ctx.clone());
-        let futures = self.messages.clone() /* Pour le lancer dans des threads */
-            .into_iter().map(|(_, message)| {
+        let futures = self.messages.clone().into_values().map(|message| {
             let ctx = ctx_arc.clone();
-            async move {
-                message.delete(ctx).await
-            }
+            async move { message.delete(ctx).await }
         });
-        tokio_stream::iter(futures).buffer_unordered(4).try_collect::<Vec<_>>().await?;
+        tokio_stream::iter(futures)
+            .buffer_unordered(4)
+            .try_collect::<Vec<_>>()
+            .await?;
         Ok(())
     }
 
     /// Vérifie si un message supprimé correspond à un message de l’affichan. Si c’est le cas,
     /// republie le message en question.
-    pub async fn check_message_deletion(&self, bot: &Bot<T>, ctx: &SerenityContext, message_id: &MessageId) -> Result<(), ErrType> {
-        let deleted = self.messages.iter().find(|(_, message)| message.id.get() == message_id.get());
+    pub async fn check_message_deletion(
+        &self,
+        bot: &Bot<T>,
+        ctx: &SerenityContext,
+        message_id: &MessageId,
+    ) -> Result<(), ErrType> {
+        let deleted = self
+            .messages
+            .iter()
+            .find(|(_, message)| message.id.get() == message_id.get());
         if let Some((object_id, _)) = deleted {
             let chan = self.chan.get()?;
-            let object = bot.database.get(object_id)
-                .ok_or(Error::ObjectNotFound(format!("Objet {} référencé dans un message supprimé dans Affichan {} (id: {})", *object_id, chan.name, chan.id)))?;
+            let object = bot
+                .database
+                .get(object_id)
+                .ok_or(Error::ObjectNotFound(format!(
+                    "Objet {} référencé dans un message supprimé dans Affichan {} (id: {})",
+                    *object_id, chan.name, chan.id
+                )))?;
             chan.send_message(ctx, object.get_message()).await?;
         }
 
@@ -283,11 +393,15 @@ impl<T: Object> Affichan<T> {
     /// `Bot::check_deletions`, qui appelle [`Affichan::check_message_deletion`] qui republiera le message.
     /// Le principal intérêt de cette méthode est de remettre un message en bas du salon.
     pub async fn up(&self, ctx: &SerenityContext, object_id: &u64) -> Result<(), ErrType> {
-        self.messages.get(object_id)
-            .ok_or(Error::ObjectNotFound(
-                format!("Écrit {object_id} non trouvé dans Affichan {} (id: {})",
-                        self.chan.get()?.name, self.chan.get()?.id)))?
-            .delete(ctx).await?;
+        self.messages
+            .get(object_id)
+            .ok_or(Error::ObjectNotFound(format!(
+                "Écrit {object_id} non trouvé dans Affichan {} (id: {})",
+                self.chan.get()?.name,
+                self.chan.get()?.id
+            )))?
+            .delete(ctx)
+            .await?;
         Ok(())
     }
 
@@ -295,11 +409,15 @@ impl<T: Object> Affichan<T> {
     /// rajouté au prochain appel à [`Affichan::update`] s’il existe dans la base de données et correspond
     /// toujours aux critères.
     pub async fn remove(&mut self, ctx: &SerenityContext, object_id: &u64) -> Result<(), ErrType> {
-        self.messages.get(object_id).
-            ok_or(Error::ObjectNotFound(
-            format!("Écrit {object_id} non trouvé dans Affichan {} (id: {})",
-                    self.chan.get()?.name, self.chan.get()?.id)))?
-            .delete(ctx).await?;
+        self.messages
+            .get(object_id)
+            .ok_or(Error::ObjectNotFound(format!(
+                "Écrit {object_id} non trouvé dans Affichan {} (id: {})",
+                self.chan.get()?.name,
+                self.chan.get()?.id
+            )))?
+            .delete(ctx)
+            .await?;
         self.messages.remove(object_id);
         Ok(())
     }
@@ -310,12 +428,22 @@ impl<T: Object> Affichan<T> {
     /// Cette fonction a un rôle différent de la fonction privée `Affichan::_edit_messages_if_modified` qui
     /// ne modifie que les objet ayant le drapeau `modified` activé, qui passe les erreurs et renvoie
     /// les identifiants des objets dont la modification a échoué.
-    pub async fn edit_all_messages(&mut self, bot: &Bot<T>, ctx: &SerenityContext) -> Result<(), ErrType> {
+    pub async fn edit_all_messages(
+        &mut self,
+        bot: &Bot<T>,
+        ctx: &SerenityContext,
+    ) -> Result<(), ErrType> {
         try_join_all(
-            self.messages.iter_mut().filter_map(|(object_id, message)| bot.database.get(object_id)
-                .map_or_else(|| None, |object| Some((object, message))))
-            .map(|(object, message)| message.edit(ctx, object.get_message_edit()))
-        ).await?;
+            self.messages
+                .iter_mut()
+                .filter_map(|(object_id, message)| {
+                    bot.database
+                        .get(object_id)
+                        .map_or_else(|| None, |object| Some((object, message)))
+                })
+                .map(|(object, message)| message.edit(ctx, object.get_message_edit())),
+        )
+        .await?;
         Ok(())
     }
 
@@ -328,8 +456,8 @@ impl<T: Object> Affichan<T> {
     pub fn get_chan_id(&self) -> u64 {
         match &self.chan {
             PreloadedChannel::Loaded(guild_channel) => &guild_channel.id,
-            PreloadedChannel::Unloaded(channel_id) => channel_id
-        }.get()
+            PreloadedChannel::Unloaded(channel_id) => channel_id,
+        }
+        .get()
     }
-
 }

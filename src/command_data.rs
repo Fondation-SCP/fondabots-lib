@@ -12,8 +12,8 @@ use poise::{BoxFuture, Context};
 /// et renvoie un bloc async boxé renvoyant un [`Result`] de paramètres booléen et [`ErrType`].
 ///
 /// Note : il faut utiliser [`FutureExt::boxed`] après le bloc async.
-pub type CommandChecker<T> = dyn Fn(Context<'_, DataType<T>, ErrType>) -> BoxFuture<'_, Result<bool, ErrType>> + Send + Sync;
-
+pub type CommandChecker<T> =
+    dyn Fn(Context<'_, DataType<T>, ErrType>) -> BoxFuture<'_, Result<bool, ErrType>> + Send + Sync;
 
 /// Ce type est la structure utilisée pour le [`poise::structs::Command::custom_data`].
 ///
@@ -29,31 +29,36 @@ pub type CommandChecker<T> = dyn Fn(Context<'_, DataType<T>, ErrType>) -> BoxFut
 #[derive(Default)]
 pub struct CommandData {
     /// Contient le niveau de [`Permission`] de la commande.
-    pub permission: Permission
+    pub permission: Permission,
 }
 
 unsafe impl Send for CommandData {}
 unsafe impl Sync for CommandData {}
 impl CommandData {
-
     /// Commande de vérification appelant le champ `command_checker` de [`crate::Bot`], permettant
     /// ainsi à l'utilisateur de cette librairie de définir sa propre fonction de vérification.
-    pub fn check<T: Object>(ctx: Context<'_, DataType<T>, ErrType>) -> BoxFuture<'_, Result<bool, ErrType>> {
+    pub fn check<T: Object>(
+        ctx: Context<'_, DataType<T>, ErrType>,
+    ) -> BoxFuture<'_, Result<bool, ErrType>> {
         async move {
             let bot = &mut ctx.data().lock().await;
             (bot.command_checker)(ctx).await
-        }.boxed()
+        }
+        .boxed()
     }
 
     /// Raccourci pour créer un [`CommandData`] ne divergeant que par le niveau de [`Permission`]
     /// de la commande.
     pub fn perms(permission: Permission) -> CommandData {
-        CommandData { permission, ..CommandData::default() }
+        CommandData {
+            permission,
+            ..CommandData::default()
+        }
     }
 }
 
 /// Définit les différents niveaux de permission des commandes du bot.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub enum Permission {
     /// La commande ne modifie pas la base de données.
     READ,
@@ -62,11 +67,6 @@ pub enum Permission {
     /// La commande modifie lourdement la base de données, dans le cadre de la gestion de cette dernière.
     MANAGE,
     /// La commande ne bénéficie d'aucun système de permissions (défaut).
-    NONE
-}
-
-impl Default for Permission {
-    fn default() -> Self {
-        Permission::NONE
-    }
+    #[default]
+    NONE,
 }

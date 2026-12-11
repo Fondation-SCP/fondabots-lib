@@ -24,7 +24,6 @@
 //#![deny(missing_docs)]
 #![doc(issue_tracker_base_url = "https://github.com/Fondation-SCP/fondabots-lib/issues/")]
 
-
 use poise::{serenity_prelude as serenity, BoxFuture};
 use std::collections::VecDeque;
 use std::collections::{HashMap, HashSet};
@@ -38,7 +37,10 @@ use poise::reply::CreateReply;
 use poise::Context;
 use poise::Framework;
 use serenity::all::{ActivityData, ChannelId, UserId};
-use serenity::all::{ButtonStyle, Context as SerenityContext, CreateInteractionResponse, CreateInteractionResponseMessage, GuildChannel, MessageId};
+use serenity::all::{
+    ButtonStyle, Context as SerenityContext, CreateInteractionResponse,
+    CreateInteractionResponseMessage, GuildChannel, MessageId,
+};
 use serenity::all::{ComponentInteraction, CreateButton, GatewayIntents};
 use serenity::all::{CreateActionRow, EditMessage, Interaction};
 use serenity::client::ClientBuilder;
@@ -63,14 +65,13 @@ pub use object::Object;
 /// incohérences de versions).
 pub use yaml_rust2;
 
-
-pub mod command_data;
 pub mod affichan;
+pub mod command_data;
 mod commands;
 pub mod errors;
-pub mod tools;
 pub mod generic_commands;
 pub mod object;
+pub mod tools;
 
 /// Redéfinition du type utilisé pour des données de [`poise`], utilisant un [`Arc`] et un [`Mutex`]
 /// sur [`Bot`] pour lui permettre d’obtenir une référence mutable dans chaque commande si besoin.
@@ -84,7 +85,11 @@ pub type DataType<T> = Arc<Mutex<Bot<T>>>;
 /// Cela permet aux bots Discord implémentant la librairie de traiter des évènements supplémentaires
 /// avant que Fondabots ne les traite. Si la fonction retourne `false` ou une erreur, alors
 /// l'évènement ne sera pas traité par la librairie Fondabots.
-pub type EventHandler<T> = for<'a> fn(&'a serenity::Context,&'a FullEvent,&'a DataType<T>) -> BoxFuture<'a, Result<bool, ErrType>>;
+pub type EventHandler<T> = for<'a> fn(
+    &'a serenity::Context,
+    &'a FullEvent,
+    &'a DataType<T>,
+) -> BoxFuture<'a, Result<bool, ErrType>>;
 
 /// Structure de données de bot. Cette structure, où `T` est l’implémentation d’un [`Object`]
 /// pour le bot souhaité, contient, entre autre, la base de données et les salons d’affichage.
@@ -94,10 +99,10 @@ pub struct Bot<T: Object> {
     /// Chaque objet doit avoir un identifiant unique qui sera utilisé comme clé dans la [`HashMap`].
     pub database: HashMap<u64, T>,
     /* Historique utilisé dans Bot::archive et Bot::annuler
-        Il prend la forme d’une pile de vecteurs représentant une modification, contenant
-        des tuples de chaque objet modifié contenant leur identifiant et une option
-        sur les objets. Si cette option est None c’est que l’objet a été crée, et sera donc
-        supprimé en cas d’annulation de l’action. */
+    Il prend la forme d’une pile de vecteurs représentant une modification, contenant
+    des tuples de chaque objet modifié contenant leur identifiant et une option
+    sur les objets. Si cette option est None c’est que l’objet a été crée, et sera donc
+    supprimé en cas d’annulation de l’action. */
     history: VecDeque<Vec<(u64, Option<T>)>>,
 
     /// Date et heure du dernier écrit récupéré dans les flux RSS. Ce champ est à réutiliser dans
@@ -143,14 +148,14 @@ pub struct Bot<T: Object> {
     pub(crate) command_checker: Box<CommandChecker<T>>,
 
     /* Envoie les events vers cette fonction avant qu'ils ne soient traités ensuite par le bot si
-       la fonction l'autorise. */
+    la fonction l'autorise. */
     event_handler: EventHandler<T>,
 
     /* Stockage des owners, transféré au Framework */
     owners: HashSet<UserId>,
 
     /* Salon des logs. Si None, aucun log ne sera produit. */
-    log: Option<PreloadedChannel>
+    log: Option<PreloadedChannel>,
 }
 
 impl<T: Object> Default for Bot<T> {
@@ -166,33 +171,37 @@ impl<T: Object> Default for Bot<T> {
             data_file: String::new(),
             absolute_chans: HashMap::new(),
             update_affichans: false,
-            command_checker: Box::new(|_| async {Ok(true)}.boxed()),
-            event_handler: |_, _, _| async {Ok(true)}.boxed(),
+            command_checker: Box::new(|_| async { Ok(true) }.boxed()),
+            event_handler: |_, _, _| async { Ok(true) }.boxed(),
             owners: HashSet::new(),
-            log: None
+            log: None,
         }
     }
 }
 
 impl<T: Object> Bot<T> {
-
     /* Loads the database. One use in Bot::setup */
     fn _load_database(data: &Yaml) -> Result<HashMap<u64, T>, ErrType> {
         println!("Chargement des données.");
 
-        Ok(data["entries"].as_vec()
-            .ok_or(ErrType::YamlParseError("Dans les données, entries n’est pas un tableau.".to_string()))?
-            .iter().map(|entry| match T::from_yaml(entry) {
-            Ok(obj) => (obj.get_id(), obj),
-            Err(e) => {
-                let mut debug_out = String::new();
-                let mut debug_emitter = YamlEmitter::new(&mut debug_out);
-                debug_emitter.compact(false);
-                debug_emitter.multiline_strings(true);
-                let _ = debug_emitter.dump(entry);
-                panic!("Erreur de chargement ({e}) dans le yaml suivant: {debug_out}")
-            }
-        }).collect())
+        Ok(data["entries"]
+            .as_vec()
+            .ok_or(ErrType::YamlParseError(
+                "Dans les données, entries n’est pas un tableau.".to_string(),
+            ))?
+            .iter()
+            .map(|entry| match T::from_yaml(entry) {
+                Ok(obj) => (obj.get_id(), obj),
+                Err(e) => {
+                    let mut debug_out = String::new();
+                    let mut debug_emitter = YamlEmitter::new(&mut debug_out);
+                    debug_emitter.compact(false);
+                    debug_emitter.multiline_strings(true);
+                    let _ = debug_emitter.dump(entry);
+                    panic!("Erreur de chargement ({e}) dans le yaml suivant: {debug_out}")
+                }
+            })
+            .collect())
     }
 
     /// Créé un bot avec les valeurs par défaut, puis appelle appelle automatiquement [`Bot::setup`].
@@ -204,9 +213,18 @@ impl<T: Object> Bot<T> {
         savefile_path: &str,
         commands: Vec<poise::Command<DataType<T>, ErrType>>,
         affichans: Vec<Affichan<T>>,
-        absolute_chans: HashMap<&'static str, u64>
+        absolute_chans: HashMap<&'static str, u64>,
     ) -> Result<Client, ErrType> {
-        Self::default().setup(token, intents, savefile_path, commands, affichans, absolute_chans).await
+        Self::default()
+            .setup(
+                token,
+                intents,
+                savefile_path,
+                commands,
+                affichans,
+                absolute_chans,
+            )
+            .await
     }
 
     /// Création du bot. Attention, une fois le bot crée, un [`Client`] est renvoyé ; il n'est
@@ -229,13 +247,14 @@ impl<T: Object> Bot<T> {
     /// dans le chargement du fichier de sauvegarde en YAML pour éviter toute corruption ou
     /// suppression accidentelle de données.
     ///
-    pub async fn setup(mut self,
+    pub async fn setup(
+        mut self,
         token: String,
         intents: GatewayIntents,
         savefile_path: &str,
         mut commands: Vec<poise::Command<DataType<T>, ErrType>>,
         affichans: Vec<Affichan<T>>,
-        absolute_chans: HashMap<&'static str, u64>
+        absolute_chans: HashMap<&'static str, u64>,
     ) -> Result<Client, ErrType> {
         println!("Lancement du bot.");
         let data_str = fs::read_to_string(savefile_path);
@@ -253,8 +272,9 @@ impl<T: Object> Bot<T> {
             }
         };
 
-        self.last_rss_update = DateTime::from_timestamp(last_update, 0)
-            .ok_or(ErrType::YamlParseError("Mauvais format de date pour last_rss_update.".to_string()))?;
+        self.last_rss_update = DateTime::from_timestamp(last_update, 0).ok_or(
+            ErrType::YamlParseError("Mauvais format de date pour last_rss_update.".to_string()),
+        )?;
 
         self.affichans = affichans;
 
@@ -281,7 +301,7 @@ impl<T: Object> Bot<T> {
                         /* Traitement des évènements */
                         if let Err(e) = match event {
                             FullEvent::InteractionCreate {interaction: Interaction::Component(component), ..} => bot.handle_interaction(fw.serenity_context, &mut component.clone()).await,
-                            FullEvent::MessageDelete {deleted_message_id, ..} => bot.check_deletions(fw.serenity_context, &deleted_message_id).await,
+                            FullEvent::MessageDelete {deleted_message_id, ..} => bot.check_deletions(fw.serenity_context, deleted_message_id).await,
                             _ => return Ok(())  /* Évite de mettre à jour les affichans ou sauvegarde à chaque event */
                         } {
                             eprintln!("Erreur lors de la réception d’un évènement : {e}");
@@ -319,9 +339,7 @@ impl<T: Object> Bot<T> {
                     self.self_id = Some(ready.user.id);
                     println!("Chargement des salons d’affichage.");
                     ctx.set_activity(Some(ActivityData::custom("Chargement des salons…")));
-                    let affichans_data = if let Some(data) = &data {
-                        Some(&data[0]["affichans"])
-                    } else {None};
+                    let affichans_data = data.as_ref().map(|data| &data[0]["affichans"]);
 
                     try_join_all(self.affichans.iter_mut().map(
                         |affichan| {
@@ -375,12 +393,18 @@ impl<T: Object> Bot<T> {
 
         println!("Création du bot terminé, client crée.");
 
-        Ok(ClientBuilder::new(token, intents).framework(framework).await?)
+        Ok(ClientBuilder::new(token, intents)
+            .framework(framework)
+            .await?)
     }
 
     /// Renvoie une référence vers le salon du nom donné, ou une erreur s’il n’existe pas.
     pub fn get_absolute_chan(&self, name: &'static str) -> Result<&GuildChannel, ErrType> {
-        self.absolute_chans.get(name).ok_or(ErrType::ObjectNotFound(format!("Salon absolu {name} inexistant.")))
+        self.absolute_chans
+            .get(name)
+            .ok_or(ErrType::ObjectNotFound(format!(
+                "Salon absolu {name} inexistant."
+            )))
     }
 
     /// Permet de définir une fonction pour `command_checker` autre que celle par défaut.
@@ -421,56 +445,110 @@ impl<T: Object> Bot<T> {
     }
 
     /* Affiche la page suivante ou précédente d’un multimessage après appui sur un bouton, utilisé dans handle_interaction */
-    async fn _multimessage_bouton(&mut self, id: String, next: i32, ctx: &SerenityContext, interaction: &mut ComponentInteraction) -> serenity::all::Result<()> {
+    async fn _multimessage_bouton(
+        &mut self,
+        id: String,
+        next: i32,
+        ctx: &SerenityContext,
+        interaction: &mut ComponentInteraction,
+    ) -> serenity::all::Result<()> {
         if let Some(&position) = self.mmpositions.get(&id) {
             let new_pos: usize = ((position as i32) + next) as usize;
             self.mmpositions.insert(id.clone(), new_pos);
-            interaction.create_response(ctx, CreateInteractionResponse::UpdateMessage(
-                CreateInteractionResponseMessage::new()
-                    .embed(self.multimessages.get(&id).unwrap()[new_pos].clone())
-                    .button(CreateButton::new(id.clone() + "-p").label("Précédent")
-                        .disabled(new_pos == 0)
-                        .style(ButtonStyle::Secondary))
-                    .button(CreateButton::new(id.clone() + "-n").label("Suivant")
-                        .disabled(new_pos == self.multimessages.get(&id).unwrap().len() - 1)
-                        .style(ButtonStyle::Secondary)))
-            ).await
+            interaction
+                .create_response(
+                    ctx,
+                    CreateInteractionResponse::UpdateMessage(
+                        CreateInteractionResponseMessage::new()
+                            .embed(self.multimessages.get(&id).unwrap()[new_pos].clone())
+                            .button(
+                                CreateButton::new(id.clone() + "-p")
+                                    .label("Précédent")
+                                    .disabled(new_pos == 0)
+                                    .style(ButtonStyle::Secondary),
+                            )
+                            .button(
+                                CreateButton::new(id.clone() + "-n")
+                                    .label("Suivant")
+                                    .disabled(
+                                        new_pos == self.multimessages.get(&id).unwrap().len() - 1,
+                                    )
+                                    .style(ButtonStyle::Secondary),
+                            ),
+                    ),
+                )
+                .await
         } else {
             /* Multimessage absent: bot reboot? */
-            interaction.create_response(ctx, CreateInteractionResponse::Acknowledge).await?;
+            interaction
+                .create_response(ctx, CreateInteractionResponse::Acknowledge)
+                .await?;
             /* Grise les boutons, puisqu’on ne peut plus trouver les autres pages */
-            interaction.message.edit(ctx, EditMessage::new()
-                .button(CreateButton::new(id.clone() + "-p")
-                    .label("Précédent")
-                    .disabled(true)
-                    .style(ButtonStyle::Secondary))
-                .button(CreateButton::new(id.clone() + "-n")
-                    .label("Suivant")
-                    .disabled(true)
-                    .style(ButtonStyle::Secondary)
-                )).await
+            interaction
+                .message
+                .edit(
+                    ctx,
+                    EditMessage::new()
+                        .button(
+                            CreateButton::new(id.clone() + "-p")
+                                .label("Précédent")
+                                .disabled(true)
+                                .style(ButtonStyle::Secondary),
+                        )
+                        .button(
+                            CreateButton::new(id.clone() + "-n")
+                                .label("Suivant")
+                                .disabled(true)
+                                .style(ButtonStyle::Secondary),
+                        ),
+                )
+                .await
         }
     }
 
     /* Gère les boutons, utilisé dans une closure dans new */
-    async fn handle_interaction(&mut self, ctx: &SerenityContext, interaction: &mut ComponentInteraction) -> Result<(), ErrType> {
+    async fn handle_interaction(
+        &mut self,
+        ctx: &SerenityContext,
+        interaction: &mut ComponentInteraction,
+    ) -> Result<(), ErrType> {
         if interaction.data.custom_id.starts_with("mm") {
-            let id = interaction.data.custom_id.split("-").next()
-                .ok_or(ErrType::InteractionIDError(interaction.data.custom_id.clone(), interaction.message.id.get()))?.to_string();
-            let next: i32 = if interaction.data.custom_id.split("-").last()
-                .ok_or(ErrType::InteractionIDError(interaction.data.custom_id.clone(), interaction.message.id.get()))? == "n" {1} else {-1};
-            self._multimessage_bouton(id, next, ctx, interaction).await?;
+            let id = interaction
+                .data
+                .custom_id
+                .split("-")
+                .next()
+                .ok_or(ErrType::InteractionIDError(
+                    interaction.data.custom_id.clone(),
+                    interaction.message.id.get(),
+                ))?
+                .to_string();
+            let next: i32 = if interaction.data.custom_id.split("-").last().ok_or(
+                ErrType::InteractionIDError(
+                    interaction.data.custom_id.clone(),
+                    interaction.message.id.get(),
+                ),
+            )? == "n"
+            {
+                1
+            } else {
+                -1
+            };
+            self._multimessage_bouton(id, next, ctx, interaction)
+                .await?;
         } else {
             if let Err(e) = T::buttons(ctx, interaction, self).await {
                 match e {
                     ErrType::ObjectNotFound(obj) => {
-                        eprintln!("Objet {obj} non trouvé associé au bouton {}. Suppression du message.", interaction.data.custom_id);
+                        eprintln!(
+                            "Objet {obj} non trouvé associé au bouton {}. Suppression du message.",
+                            interaction.data.custom_id
+                        );
                         interaction.message.delete(ctx).await?;
-                    },
+                    }
                     ErrType::InteractionIDError(_, _) => eprintln!("{e}"), /* Tant pis, on va pas faire crash le bot pour un bouton mal formé. */
-                    _ => return Err(e)
+                    _ => return Err(e),
                 }
-
             } else {
                 self.update_affichans(ctx).await?;
             }
@@ -488,19 +566,18 @@ impl<T: Object> Bot<T> {
     /// à `true` étant donné que cette fonction doit être systématiquement appelée avant chaque
     /// modification. Cela permet d’éviter de répéter ces deux associations d’actions qui vont
     /// ensemble.
-    pub fn archive(&mut self, ids: Vec<u64>){
+    pub fn archive(&mut self, ids: Vec<u64>) {
         if !ids.is_empty() {
             if self.history.len() >= 5 {
                 self.history.pop_back();
             }
-            self.history.push_front(ids.into_iter().map(
-                | id | {
-                    (id.clone(), self.database.get(&id).and_then(|o| {Some(o.clone())}))
-                }
-            ).collect());
+            self.history.push_front(
+                ids.into_iter()
+                    .map(|id| (id, self.database.get(&id).cloned()))
+                    .collect(),
+            );
         }
         self.update_affichans = true; // Parce que si on archive, c’est qu’on modifie un truc.
-
     }
 
     /// Annule la dernière modification, renvie `false` si l’historique est vide.
@@ -512,10 +589,10 @@ impl<T: Object> Bot<T> {
             edit.iter().for_each(|(id, ecrit)| match ecrit {
                 Some(e) => {
                     self.database.insert(*id, e.clone());
-                    self.database.get_mut(&id).unwrap().set_modified(true);
+                    self.database.get_mut(id).unwrap().set_modified(true);
                 }
                 None => {
-                    self.database.remove(&id);
+                    self.database.remove(id);
                 }
             });
             self.update_affichans = true;
@@ -527,15 +604,27 @@ impl<T: Object> Bot<T> {
 
     /// Sauvegarde la base de données dans son fichier de sauvegarde, au format YAML.
     pub fn save(&self) -> Result<(), ErrType> {
-        let objects_out: Vec<Yaml> = self.database.iter().map(|(_, object)| object.serialize()).collect();
-        let affichans_out =
-            self.affichans.iter().map(|affichan| {(
-                Yaml::Integer(affichan.get_chan_id() as i64),
-                affichan.save()
-            )}).collect();
+        let objects_out: Vec<Yaml> = self
+            .database
+            .values()
+            .map(object::Object::serialize)
+            .collect();
+        let affichans_out = self
+            .affichans
+            .iter()
+            .map(|affichan| {
+                (
+                    Yaml::Integer(affichan.get_chan_id() as i64),
+                    affichan.save(),
+                )
+            })
+            .collect();
         let mut yaml_out = yaml::Hash::new();
         yaml_out.insert(Yaml::String("entries".into()), Yaml::Array(objects_out));
-        yaml_out.insert(Yaml::String("last_rss_update".into()), Yaml::Integer(self.last_rss_update.timestamp()));
+        yaml_out.insert(
+            Yaml::String("last_rss_update".into()),
+            Yaml::Integer(self.last_rss_update.timestamp()),
+        );
         yaml_out.insert(Yaml::String("affichans".into()), Yaml::Hash(affichans_out));
         let mut out_str = String::new();
         YamlEmitter::new(&mut out_str).dump(&Yaml::Hash(yaml_out))?;
@@ -554,36 +643,69 @@ impl<T: Object> Bot<T> {
     /// « scp » et « fonda scp » seront valides. Par contre, le critère
     /// « fondations » rejettera ce titre.
     pub fn search(&self, critere: &str) -> Vec<&u64> {
-        self.database.iter().filter(|(_, object)|
-            critere.split(" ")
-                .map(basicize)
-                .all(|mot_critere|
-                    object.get_name().split(" ")
+        self.database
+            .iter()
+            .filter(|(_, object)| {
+                critere.split(" ").map(basicize).all(|mot_critere| {
+                    object
+                        .get_name()
+                        .split(" ")
                         .map(basicize)
-                        .any(|mot_objet| mot_objet.contains(&mot_critere)))
-        ).map(|(object_id, _)| object_id).collect()
+                        .any(|mot_objet| mot_objet.contains(&mot_critere))
+                })
+            })
+            .map(|(object_id, _)| object_id)
+            .collect()
     }
 
     /// Envoie les embeds donnés en paramètre au sein d’un seul message à plusieurs pages.
-    pub async fn send_embed(&mut self, ctx: &Context<'_, DataType<T>, ErrType>, embeds: Vec<CreateEmbed>) -> Result<(), ErrType> {
-        let id = "mm".to_string() + SystemTime::now().elapsed()?.as_millis().to_string().as_str();
+    pub async fn send_embed(
+        &mut self,
+        ctx: &Context<'_, DataType<T>, ErrType>,
+        embeds: Vec<CreateEmbed>,
+    ) -> Result<(), ErrType> {
+        let id = "mm".to_string()
+            + SystemTime::now()
+                .elapsed()?
+                .as_millis()
+                .to_string()
+                .as_str();
         if embeds.len() > 1 {
             self.multimessages.insert(id.clone(), embeds);
             self.mmpositions.insert(id.clone(), 0);
-            ctx.send(CreateReply::default()
-                .embed(self.multimessages.get(&id).unwrap().first().unwrap().clone())
-                .components(vec![CreateActionRow::Buttons(vec![
-                    CreateButton::new(id.clone() + "-p")
-                        .label("Précédent")
-                        .disabled(true)
-                        .style(ButtonStyle::Secondary),
-                    CreateButton::new(id.clone() + "-n")
-                        .label("Suivant")
-                        .style(ButtonStyle::Secondary)
-                ])])).await?;
+            ctx.send(
+                CreateReply::default()
+                    .embed(
+                        self.multimessages
+                            .get(&id)
+                            .unwrap()
+                            .first()
+                            .unwrap()
+                            .clone(),
+                    )
+                    .components(vec![CreateActionRow::Buttons(vec![
+                        CreateButton::new(id.clone() + "-p")
+                            .label("Précédent")
+                            .disabled(true)
+                            .style(ButtonStyle::Secondary),
+                        CreateButton::new(id.clone() + "-n")
+                            .label("Suivant")
+                            .style(ButtonStyle::Secondary),
+                    ])]),
+            )
+            .await?;
         } else {
-            ctx.send(CreateReply::default().embed(embeds.first()
-                .ok_or(ErrType::EmptyContainer("send_embed appelé avec aucun embed.".to_string()))?.clone())).await?;
+            ctx.send(
+                CreateReply::default().embed(
+                    embeds
+                        .first()
+                        .ok_or(ErrType::EmptyContainer(
+                            "send_embed appelé avec aucun embed.".to_string(),
+                        ))?
+                        .clone(),
+                ),
+            )
+            .await?;
         }
         Ok(())
     }
@@ -591,21 +713,39 @@ impl<T: Object> Bot<T> {
     /// Appelle [`Affichan::update`] pour tous les affichans, et remet le drapeau
     /// « modifié » des objets à `false` (voir [`Object::set_modified`]).
     pub async fn update_affichans(&mut self, ctx: &SerenityContext) -> Result<(), ErrType> {
-        try_join_all(self.affichans.iter_mut().map(|affichan| affichan.update(&self.database, ctx))).await?;
-        self.database.iter_mut().for_each(|(_, ecrit)| ecrit.set_modified(false));
+        try_join_all(
+            self.affichans
+                .iter_mut()
+                .map(|affichan| affichan.update(&self.database, ctx)),
+        )
+        .await?;
+        self.database
+            .iter_mut()
+            .for_each(|(_, ecrit)| ecrit.set_modified(false));
         Ok(())
     }
 
     /* Fournit l’ID du message supprimé aux salons d’affichage pour éventuellement republier
-       le message supprimé si c’était un message d’affichage. */
-    async fn check_deletions(&self, ctx: &SerenityContext, message_id: &MessageId) -> Result<(), ErrType> {
-        try_join_all(self.affichans.iter().map(
-            |affichan| affichan.check_message_deletion(self, ctx, message_id))).await?;
+    le message supprimé si c’était un message d’affichage. */
+    async fn check_deletions(
+        &self,
+        ctx: &SerenityContext,
+        message_id: &MessageId,
+    ) -> Result<(), ErrType> {
+        try_join_all(
+            self.affichans
+                .iter()
+                .map(|affichan| affichan.check_message_deletion(self, ctx, message_id)),
+        )
+        .await?;
         Ok(())
     }
 
     /// Copie un template d’embed en y ajoutant le numéro et le contenu des pages.
-    #[deprecated(since = "1.1.0", note = "Déplacé à fondabots_lib::tools::get_multimessages")]
+    #[deprecated(
+        since = "1.1.0",
+        note = "Déplacé à fondabots_lib::tools::get_multimessages"
+    )]
     pub fn get_multimessages(pages: Vec<String>, template: CreateEmbed) -> Vec<CreateEmbed> {
         tools::get_multimessages(pages, template)
     }
