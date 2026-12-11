@@ -56,7 +56,7 @@ pub async fn rechercher<T: Object>(
             tools::get_multimessages(
                 messages,
                 CreateEmbed::new()
-                    .title("Résultatss de la recherche")
+                    .title("Résultats de la recherche")
                     .author(CreateEmbedAuthor::new(format!("Recherche : {critere}")))
                     .timestamp(Timestamp::now())
                     .color(73887),
