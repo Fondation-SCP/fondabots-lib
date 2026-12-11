@@ -11,13 +11,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use poise::{serenity_prelude as serenity, Context, CreateReply};
+use poise::{Context, CreateReply, serenity_prelude as serenity};
 use serenity::all::{CreateEmbed, CreateEmbedAuthor, Timestamp};
 
 use crate::object::Field;
 use crate::object::Object;
 use crate::tools::get_object;
-use crate::{tools, DataType, ErrType};
+use crate::{DataType, ErrType, tools};
 
 /* Fonction auxiliaire renvoyant tous les objets ayant le champ demandé à la valeur demandée */
 fn _lister_one<'a, T: Object, E: Field<T>>(

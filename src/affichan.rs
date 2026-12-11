@@ -11,12 +11,12 @@ use std::collections::HashMap;
 use std::mem::take;
 use std::sync::Arc;
 use tools::PreloadedChannel;
-use yaml_rust2::{yaml, Yaml};
+use yaml_rust2::{Yaml, yaml};
 
-use crate::tools::Preloaded;
 use crate::Bot;
 use crate::ErrType;
-use crate::{errors, tools, Object};
+use crate::tools::Preloaded;
+use crate::{Object, errors, tools};
 
 /// Un salon d’affichage du bot.
 ///

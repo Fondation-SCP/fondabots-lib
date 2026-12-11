@@ -24,7 +24,7 @@
 //#![deny(missing_docs)]
 #![doc(issue_tracker_base_url = "https://github.com/Fondation-SCP/fondabots-lib/issues/")]
 
-use poise::{serenity_prelude as serenity, BoxFuture};
+use poise::{BoxFuture, serenity_prelude as serenity};
 use std::collections::VecDeque;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -32,10 +32,12 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use chrono::{DateTime, Utc};
-use poise::futures_util::FutureExt;
-use poise::reply::CreateReply;
 use poise::Context;
 use poise::Framework;
+use poise::futures_util::FutureExt;
+use poise::reply::CreateReply;
+use serenity::CreateEmbed;
+use serenity::FullEvent;
 use serenity::all::{ActivityData, ChannelId, UserId};
 use serenity::all::{
     ButtonStyle, Context as SerenityContext, CreateInteractionResponse,
@@ -46,13 +48,11 @@ use serenity::all::{CreateActionRow, EditMessage, Interaction};
 use serenity::client::ClientBuilder;
 use serenity::futures::future::try_join_all;
 use serenity::prelude::*;
-use serenity::CreateEmbed;
-use serenity::FullEvent;
 use tokio::time;
-use yaml_rust2::{yaml, Yaml, YamlEmitter, YamlLoader};
+use yaml_rust2::{Yaml, YamlEmitter, YamlLoader, yaml};
 
 use crate::command_data::CommandChecker;
-use crate::tools::{basicize, Preloaded, PreloadedChannel};
+use crate::tools::{Preloaded, PreloadedChannel, basicize};
 use affichan::Affichan;
 /// Type d’erreur utilisé par la bibliothèque fondabots. Renommé ici pour permettre un
 /// changement rapide si besoin et l’évitement d’une confusion avec d’autres types d’erreurs.
@@ -295,14 +295,26 @@ impl<T: Object> Bot<T> {
                         match (bot.event_handler)(fw.serenity_context, event, fw.user_data).await {
                             Ok(false) => return Ok(()),
                             Err(e) => return Err(e),
-                            Ok(true) => ()
+                            Ok(true) => (),
                         }
 
                         /* Traitement des évènements */
                         if let Err(e) = match event {
-                            FullEvent::InteractionCreate {interaction: Interaction::Component(component), ..} => bot.handle_interaction(fw.serenity_context, &mut component.clone()).await,
-                            FullEvent::MessageDelete {deleted_message_id, ..} => bot.check_deletions(fw.serenity_context, deleted_message_id).await,
-                            _ => return Ok(())  /* Évite de mettre à jour les affichans ou sauvegarde à chaque event */
+                            FullEvent::InteractionCreate {
+                                interaction: Interaction::Component(component),
+                                ..
+                            } => {
+                                bot.handle_interaction(fw.serenity_context, &mut component.clone())
+                                    .await
+                            }
+                            FullEvent::MessageDelete {
+                                deleted_message_id, ..
+                            } => {
+                                bot.check_deletions(fw.serenity_context, deleted_message_id)
+                                    .await
+                            }
+                            /* Évite de mettre à jour les affichans ou sauvegarde à chaque event */
+                            _ => return Ok(()),
                         } {
                             eprintln!("Erreur lors de la réception d’un évènement : {e}");
                             return Err(e);
@@ -322,7 +334,6 @@ impl<T: Object> Bot<T> {
                             eprintln!("Erreur lors d’une sauvegarde de routine: {e}");
                         }
                         Ok(())
-
                     })
                 },
                 // owners, TODO 2.0: ajouter les owners
@@ -341,25 +352,33 @@ impl<T: Object> Bot<T> {
                     ctx.set_activity(Some(ActivityData::custom("Chargement des salons…")));
                     let affichans_data = data.as_ref().map(|data| &data[0]["affichans"]);
 
-                    try_join_all(self.affichans.iter_mut().map(
-                        |affichan| {
-                            let affichan_data = affichans_data
-                                .and_then( |affichans_data| affichans_data.as_hash()
-                                    .and_then(|affichans_data| affichans_data.get(&Yaml::Integer(affichan.get_chan_id() as i64)))
-                            );
-                            affichan.init(&self.database, self.self_id.as_ref().unwrap(), affichan_data, ctx)
-                        }
-                    )).await?;
+                    try_join_all(self.affichans.iter_mut().map(|affichan| {
+                        let affichan_data = affichans_data.and_then(|affichans_data| {
+                            affichans_data.as_hash().and_then(|affichans_data| {
+                                affichans_data.get(&Yaml::Integer(affichan.get_chan_id() as i64))
+                            })
+                        });
+                        affichan.init(
+                            &self.database,
+                            self.self_id.as_ref().unwrap(),
+                            affichan_data,
+                            ctx,
+                        )
+                    }))
+                    .await?;
                     println!("Chargement des salons absolus.");
 
-                    self.absolute_chans = try_join_all(absolute_chans.iter().map(|(&name, chan_id)| {
-                        async move {
+                    self.absolute_chans =
+                        try_join_all(absolute_chans.iter().map(|(&name, chan_id)| async move {
                             match ChannelId::new(*chan_id).to_channel(ctx).await {
                                 Ok(chan) => Ok((name, chan.guild().unwrap())),
-                                Err(e) => Err(e)
+                                Err(e) => Err(e),
                             }
-                        }
-                    })).await.unwrap().into_iter().collect();
+                        }))
+                        .await
+                        .unwrap()
+                        .into_iter()
+                        .collect();
 
                     println!("Chargement du salon des logs, s'il existe.");
                     if let Some(log) = self.log {
@@ -389,7 +408,8 @@ impl<T: Object> Bot<T> {
                     ctx.online();
                     Ok(bot_mutex_2)
                 })
-            }).build();
+            })
+            .build();
 
         println!("Création du bot terminé, client crée.");
 
