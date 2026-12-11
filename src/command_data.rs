@@ -31,8 +31,6 @@ pub struct CommandData {
     pub permission: Permission,
 }
 
-unsafe impl Send for CommandData {}
-unsafe impl Sync for CommandData {}
 impl CommandData {
     /// Commande de vérification appelant le champ `command_checker` de [`crate::Bot`], permettant
     /// ainsi à l'utilisateur de cette librairie de définir sa propre fonction de vérification.
