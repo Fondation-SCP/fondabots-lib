@@ -210,43 +210,11 @@ pub fn get_multimessages(pages: Vec<String>, template: &CreateEmbed) -> Vec<Crea
         .collect()
 }
 
-/* Fonction de fusion du tri fusion */
-fn sort_merge<'a, T: Object>(
-    mut a: Vec<(&'a u64, &'a T)>,
-    mut b: Vec<(&'a u64, &'a T)>,
-) -> Vec<(&'a u64, &'a T)> {
-    let mut res = Vec::new();
-    while !(a.is_empty() && b.is_empty()) {
-        if let (Some((_, ecrit_a)), Some((_, ecrit_b))) = (a.last(), b.last()) {
-            res.push(
-                if ecrit_a.get_date() > ecrit_b.get_date() {
-                    &mut a
-                } else {
-                    &mut b
-                }
-                .pop()
-                .unwrap(),
-            );
-        } else {
-            while !if a.is_empty() { &b } else { &a }.is_empty() {
-                res.push(if a.is_empty() { &mut b } else { &mut a }.pop().unwrap());
-            }
-        }
-    }
-    res
-}
-
 /// Tri un vecteur d’objets (avec leurs identifiants) par date, du plus récent au plus ancien.
 #[must_use]
-pub fn sort_by_date<'a, T: Object>(v: Vec<(&'a u64, &'a T)>) -> Vec<(&'a u64, &'a T)> {
-    if v.len() <= 1 {
-        v
-    } else {
-        sort_merge(
-            sort_by_date(v[..v.len() / 2].to_vec()),
-            sort_by_date(v[v.len() / 2..].to_vec()),
-        )
-    }
+pub fn sort_by_date<'a, T: Object>(mut v: Vec<(&'a u64, &'a T)>) -> Vec<(&'a u64, &'a T)> {
+    v.sort_by(|(_, a), (_, b)| b.get_date().cmp(a.get_date()));
+    v
 }
 
 /// Crée une liste de pages faisant la liste des objets donnés en paramètre en utilisant la fonction
